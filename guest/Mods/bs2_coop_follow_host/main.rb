@@ -1,5 +1,5 @@
 # encoding: UTF-8
-# Opt-in host-led map transitions. F8 joins/enables; F8 again on same map disables.
+# Opt-in host-led map transitions. F8 toggles following; default off for independent exploration.
 # Never forces a transfer while guest is in dialogue, event or battle.
 module BS2CoopFollowHost
   ROOT=File.expand_path(File.dirname(__FILE__))
@@ -10,6 +10,7 @@ module BS2CoopFollowHost
   @pending=nil
   @last_attempt=nil
   def self.saving_blocked?; @warped; end
+  def self.enabled?; @enabled; end
   def self.log(*v)
     File.open(File.join(ROOT,'follow-host.log'),'ab'){|f|f.puts(v.join(' '))}
   rescue StandardError
@@ -60,13 +61,13 @@ module BS2CoopFollowHost
     false
   end
   def self.toggle
-    pos=host_position
-    return unless pos && $game_map
-    if @enabled && pos[0]==$game_map.map_id
+    if @enabled
       @enabled=false;@pending=nil;@last_host_map=nil
       log('FOLLOW_DISABLED')
       return
     end
+    pos=host_position
+    return unless pos && $game_map
     @enabled=true
     @last_host_map=pos[0]
     @pending=pos
@@ -101,6 +102,34 @@ module BS2CoopFollowHost
     @enabled=false;@pending=nil
   end
 end
+# Small guest-only status indicator; disposed with the map scene.
+class BS2CoopFollowHud
+  WIDTH=118;HEIGHT=26
+  attr_reader :sprite,:label
+  def initialize
+    @sprite=Sprite.new;@sprite.bitmap=Bitmap.new(WIDTH,HEIGHT)
+    @sprite.z=300;@sprite.visible=false;@label=nil
+  end
+  def update
+    state=defined?(BS2Progress) ? BS2Progress.read_state : nil
+    visible=!!(state && state[:role]==2 && BS2Progress.saving_blocked? && $game_map && $game_map.map_id!=1)
+    @sprite.visible=visible
+    return unless visible
+    @sprite.x=[Graphics.width-WIDTH-8,0].max;@sprite.y=8
+    text=BS2CoopFollowHost.enabled? ? 'F8: ON' : 'F8: OFF'
+    return if @label==text
+    @label=text;bitmap=@sprite.bitmap;bitmap.clear
+    bitmap.fill_rect(0,0,WIDTH,HEIGHT,Color.new(0,0,0,170))
+    bitmap.font.name=['Arial','VL Gothic'];bitmap.font.size=17;bitmap.font.bold=true
+    bitmap.font.color=BS2CoopFollowHost.enabled? ? Color.new(130,240,150) : Color.new(220,220,220)
+    bitmap.draw_text(0,0,WIDTH,HEIGHT,text,1)
+  end
+  def dispose
+    return if @sprite.disposed?
+    @sprite.bitmap.dispose if @sprite.bitmap && !@sprite.bitmap.disposed?
+    @sprite.dispose
+  end
+end
 if defined?(Scene_Map) && Scene_Map.method_defined?(:update)
   class Scene_Map
     alias_method :bs2_follow_orig_update,:update
@@ -110,10 +139,20 @@ if defined?(Scene_Map) && Scene_Map.method_defined?(:update)
         BS2CoopFollowHost.toggle if Input.trigger?(:F8)
         @bs2_follow_ticks=(@bs2_follow_ticks || 0)+1
         BS2CoopFollowHost.tick if @bs2_follow_ticks%6==1
+        @bs2_follow_hud ||= BS2CoopFollowHud.new
+        @bs2_follow_hud.update
       rescue StandardError => e
         BS2CoopFollowHost.log('INPUT_ERROR',e.class)
       end
       result
+    end
+    if method_defined?(:terminate)
+      alias_method :bs2_follow_hud_orig_terminate,:terminate
+      def terminate(*args,&block)
+        @bs2_follow_hud.dispose if @bs2_follow_hud
+        @bs2_follow_hud=nil
+        bs2_follow_hud_orig_terminate(*args,&block)
+      end
     end
   end
 end

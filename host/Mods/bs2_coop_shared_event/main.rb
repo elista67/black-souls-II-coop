@@ -74,6 +74,15 @@ module BS2Progress
       log('GUEST_PROGRESS_ENABLED')
     end
   end
+  # First choose a character and finish the initial map. Never force travel.
+  def self.auto_enable
+    return if @enabled || ENV['BS2_COOP_AUTO_JOIN']!='1'
+    return unless safe_map? && $game_map.map_id!=1 && $game_party && $game_party.leader
+    data=read_state
+    return unless data && data[:role]==2
+    enable
+    log('GUEST_PROGRESS_AUTO_ENABLED',$game_map.map_id) if @enabled
+  end
   def self.check_receipt
     return true unless @pending
     req,t0=@pending
@@ -147,7 +156,10 @@ if defined?(Scene_Map) && Scene_Map.method_defined?(:update)
       t=(@bs2_progress_ticks||0)+1
       @bs2_progress_ticks=t
       BS2Progress.enable if Input.trigger?(:F9)
-      BS2Progress.update if t%6==1
+      if t%6==1
+        BS2Progress.auto_enable
+        BS2Progress.update
+      end
       result
     end
   end

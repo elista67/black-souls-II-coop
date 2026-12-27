@@ -66,7 +66,7 @@ python network/portable_session.py host --game "D:\Games\BS2-host" --work "D:\BS
 python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\BS2-Coop-guest" --address 192.168.1.50 --trusted-private-network
 ```
 
-Обоим нужно ввести одинаковый пароль сессии, не короче 12 символов. В окне загрузчика нажмите «ОК». Гость включает общий мир и следование за хостом клавишами F9 и F8.
+Обоим нужно ввести одинаковый пароль сессии, не короче 12 символов. В окне загрузчика нажмите «ОК». После выбора героя и выхода из начальной зоны общий прогресс гостя включается автоматически. Игроки могут ходить по разным локациям. F8 включает/выключает следование за хостом; метка справа сверху показывает ON или OFF. F9 остаётся ручным включением общего прогресса.
 
 **Важно:** пока не проверено подключение с двух физических ПК. Не открывай сетевой порт на роутере или в Интернет. Для удалённой игры нужен зашифрованный частный VPN, а не публичная сеть. Оба игрока обязаны использовать одинаковую версию мода.
 
@@ -147,7 +147,7 @@ The guest starts after the host:
 python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\BS2-Coop-guest" --address 192.168.1.50 --trusted-private-network
 ```
 
-Enter the same session password on both PCs (at least 12 characters). Click OK in the loader window. The guest presses F9 and F8 to enable shared progress and follow the host.
+Enter the same session password on both PCs (at least 12 characters). Click OK in the loader window. Shared guest progress activates automatically after choosing a character and leaving the introductory area. Players can explore different maps. F8 toggles optional host following; the upper-right indicator shows ON/OFF. F9 remains a manual shared-progress option.
 
 **Important:** a two-physical-PC session has not yet been verified. Do not expose the game port to the Internet or forward it on your router. For remote play use an encrypted private VPN. Both players must use the same mod version.
 

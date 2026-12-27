@@ -4,6 +4,10 @@
 
 ## Русский
 
+### v0.25-alpha
+- После начальной зоны общий прогресс, сумка и герой гостя подключаются автоматически. Игроки сохраняют возможность находиться в разных локациях, следование за хостом включается и выключается F8. Справа сверху показан статус ON/OFF. Проверено в настоящем игровом движке, включая числовой сюжетный прогресс между разными картами.
+- Участие в бою по расстоянию и вступление в уже начатый бой пока разрабатываются.
+
 ### v0.24-alpha
 - Добавлена синхронизация числового сюжетного счётчика, новых флагов и 6 проверенных страниц сюжетных событий. Оба игровых движка прошли две последовательные ветки диалога NPC, старый кооп-сейв загружен, новый счётчик восстановлен из сохранения.
 - Пароль игровой сессии теперь виден при вводе в запускаторе и не сохраняется в файлах. Оба игрока должны обновиться до 0.24-alpha.
@@ -25,6 +29,10 @@
 ---
 
 ## English
+
+### v0.25-alpha
+- Guest progress, inventory and character now activate automatically after the introductory map. Players can explore separate maps; F8 toggles optional host following, with an upper-right ON/OFF indicator. Verified in the real engine including numeric story state between different maps.
+- Distance-based battle participation and joining an ongoing battle are still in development.
 
 ### v0.24-alpha
 - Synchronize a numeric story counter, additional flags and six reviewed story event pages. Both game engines completed two successive NPC dialogue branches; a previous co-op save was loaded and the new counter survived saving and restoring.

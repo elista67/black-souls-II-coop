@@ -43,7 +43,7 @@ python network/portable_session.py host --game "D:\Games\BS2-host" --work "D:\BS
 python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\BS2-Coop-guest" --address 192.168.1.50 --trusted-private-network
 ```
 
-Нажми «ОК» в диагностическом окне загрузчика. Начинай с совместимых тестовых сохранений или новой игры. Гость: F8 — включить следование за хостом между картами, F9 — включить общий прогресс. Хост: F5 — создать отдельное кооперативное сохранение; `--resume-checkpoint <generation>` — явно загрузить его. Гость: `--reconnect` — попытаться переподключиться к ещё работающему хосту. Не отправляй и не публикуй пароль или файлы токенов. Не смешивай моды хоста и гостя в одной копии игры.
+Нажми «ОК» в диагностическом окне загрузчика. Начинай с совместимых тестовых сохранений или новой игры. Гость: общий прогресс включается автоматически после начальной зоны; F8 включает/выключает следование, индикатор ON/OFF справа сверху. F9 остаётся ручным вариантом. Хост: F5 — создать отдельное кооперативное сохранение; `--resume-checkpoint <generation>` — явно загрузить его. Гость: `--reconnect` — попытаться переподключиться к ещё работающему хосту. Не отправляй и не публикуй пароль или файлы токенов. Не смешивай моды хоста и гостя в одной копии игры.
 
 SHA-256 проверенного оригинального архива: `7300a583afbf5227b634575de83abfb4c11d6e0105c6581755a4ea919c9d633b`; после установки загрузчика и исправления порядка: `cd567d0adf19f2bc90f69ee322ab9ed4a6b6e96dd323b215e7e0fcd8432d2182`. Эти хэши служат для проверки совместимости, а не для получения самой игры.
 
@@ -93,7 +93,7 @@ Guest:
 python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\BS2-Coop-guest" --address 192.168.1.50 --trusted-private-network
 ```
 
-Click the loader diagnostic OK when shown. Begin from compatible test saves or new games. Guest: F8 enables host map following, F9 enables shared state. Host: F5 writes a separate cooperative checkpoint; `--resume-checkpoint <generation>` explicitly resumes one. Guest: `--reconnect` attempts to reconnect to a still-running host session. Never send or post your password or token files. Do not mix host and guest mods in a single copy.
+Click the loader diagnostic OK when shown. Begin from compatible test saves or new games. Guest: shared state is automatically enabled after the introductory map; F8 toggles optional host following, with an ON/OFF indicator. F9 is still available manually. Host: F5 writes a separate cooperative checkpoint; `--resume-checkpoint <generation>` explicitly resumes one. Guest: `--reconnect` attempts to reconnect to a still-running host session. Never send or post your password or token files. Do not mix host and guest mods in a single copy.
 
 The tested original archive SHA-256 is `7300a583afbf5227b634575de83abfb4c11d6e0105c6581755a4ea919c9d633b`; after the approved loader/order correction it is `cd567d0adf19f2bc90f69ee322ab9ed4a6b6e96dd323b215e7e0fcd8432d2182`. These fingerprints distinguish the compatible build, not a source for obtaining the game.
 
