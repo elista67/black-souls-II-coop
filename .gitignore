@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.log
+*.tsv
+*.rvdata2
+*.rgss3a
+*.rgss3a.*
+*.exe
+*.dll
+*token.txt
+*.zip
+checkpoints/
+profile/
+temp/
+BS2-Coop-install-backups/
+.bs2-coop-install.json
+.env

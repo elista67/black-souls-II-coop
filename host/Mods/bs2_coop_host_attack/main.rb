@@ -1,0 +1,428 @@
+# encoding: UTF-8
+# One explicitly limited experimental remote attack on a separate runtime guest actor.
+# No extra party member, shared saves, custom damage, or production co-op rules.
+module BS2CoopHostAttack
+  ROOT=File.expand_path(File.dirname(__FILE__))
+  IPC=File.join(File.dirname(ROOT),'bs2_coop_probe')
+  @queue=[]
+  @pending=nil
+  @counter=0
+  @active=false
+  @disabled=false
+  @started=false
+  @current_request=nil
+  @seq=0
+  @candidate=nil
+  @opened=false
+  @opened_at=nil
+  @last_request=0
+  def self.log(*values)
+    File.open(File.join(ROOT,'host-attack.log'),'ab') {|f| f.puts(values.join(' '))}
+  rescue StandardError
+    nil
+  end
+  def self.read_fresh(filename,magic)
+    p=File.join(IPC,filename)
+    return nil if Time.now-File.mtime(p)>2
+    raw=File.open(p,'rb'){|f| f.read(4097)}
+    return nil if !raw || raw.bytesize>4096 || raw[-1,1]!="\n"
+    lines=raw.split("\n")
+    h=lines.shift.to_s.split("\t")
+    return nil unless h[0]==magic && h[1]=='online' && h[2]=='1'
+    [h,lines]
+  rescue IOError,SystemCallError
+    nil
+  end
+  def self.host_online?
+    data=read_fresh('peers.tsv','BS2COOP1')
+    if data && data[1].any?{|line|line.split("\t")[0]=='2'}
+      @peer_seen_at=Time.now
+      return true
+    end
+    # Atomic file replacement or a brief focus-switch must not cancel an action.
+    # A real disconnect still expires after a short grace interval.
+    !!(@peer_seen_at && Time.now-@peer_seen_at<=4)
+  end
+  def self.current_observation
+    d=read_fresh('battle-observation.tsv','BS2OBS1')
+    return nil unless d && d[0].length==8 && d[0][3]=~/\A[0-9]{1,16}\z/
+    [d[0][3].to_i,d[0][4]]
+  end
+  def self.enqueue(tag,fields)
+    return if @disabled
+    if @queue.length>=32
+      @disabled=true
+      @queue.clear
+      log('DISABLED queue limit')
+      return
+    end
+    @queue << [tag,fields]
+  end
+  def self.enqueue_world(key,value,revision)
+    return false if @disabled || @active || @queue.length>=32
+    enqueue(:world,['progress_set',key,value ? 'true' : 'false',revision])
+    true
+  end
+  def self.observe(tag,fields)
+    return unless @active && !@disabled
+    @seq+=1
+    enqueue(tag,['battle_observe',@seq]+fields)
+  end
+  def self.stat_row(battler,side)
+    ident=(side=='actor' ? battler.id : battler.enemy_id).to_i
+    idx=battler.index.to_i
+    mhp=[battler.mhp.to_i,1].max
+    mmp=[battler.mmp.to_i,0].max
+    hp=[[battler.hp.to_i,0].max,mhp].min
+    mp=[[battler.mp.to_i,0].max,mmp].min
+    tp=[[battler.tp.to_i,0].max,100].min
+    ap=0
+    if defined?(ATB::MAX_AP) && ATB::MAX_AP.to_f>0 && battler.respond_to?(:ap)
+      ap=[[((battler.ap.to_f/ATB::MAX_AP.to_f)*1000).round,0].max,1000].min
+    end
+    [ident,idx,hp,mhp,mp,mmp,tp,ap].join(',')
+  end
+  def self.observe_stats
+    return unless @active && !@disabled
+    actors=$game_party.battle_members.first(4).map{|a|stat_row(a,'actor')}
+    enemies=$game_troop.members.first(8).map{|e|stat_row(e,'enemy')}
+    observe(:stats,['stats',actors.empty? ? '-' : actors.join('|'),enemies.empty? ? '-' : enemies.join('|')])
+  rescue StandardError => e
+    log('STATS_ERROR',e.class,e.message)
+  end
+  def self.begin_battle
+    return if @disabled || @active || !host_online?
+    obs=current_observation
+    return unless obs && obs[1]!='active'
+    troop=$game_troop.troop.id rescue 0
+    return unless troop.is_a?(Integer) && troop>0
+    @seq=obs[0]
+    @active=true
+    @started=false
+    @candidate=nil
+    @opened=false
+    @current_request=nil
+    @opened_at=nil
+    observe(:start,['start',troop])
+    observe_stats
+    log('BATTLE_OBS_START',troop)
+  rescue StandardError => e
+    log('START_ERROR',e.class,e.message)
+    @active=false
+  end
+  def self.action(subject,action)
+    return unless @active && subject && action && action.item
+    side=subject.actor? ? 'actor' : 'enemy'
+    id=side=='actor' ? (subject.respond_to?(:id) ? subject.id : 0) : (subject.enemy_id rescue 0)
+    observe(:action,['action',side,id,action.item.id])
+    observe_stats
+    log('ENGINE_ACTION',side,id,action.item.id)
+  rescue StandardError => e
+    log('ACTION_ERROR',e.class,e.message)
+  end
+  def self.end_battle(result)
+    return unless @active
+    observe(:end,['end',result]) if [0,1,2].include?(result)
+    @active=false
+    @candidate=nil
+    @opened=false
+    @current_request=nil
+    log('BATTLE_OBS_END',result)
+  rescue StandardError
+    @active=false
+  end
+  def self.targets_for_scope(scope,enemies,alive,dead)
+    return enemies if scope==1
+    return alive if scope==7
+    return dead if scope==9
+    return [-1] if [2,3,4,5,6,11].include?(scope)
+    return [-1] if (scope==8 && !alive.empty?) || (scope==10 && !dead.empty?)
+    []
+  end
+  def self.capture(scene)
+    return unless @active && !@disabled && @candidate.nil?
+    actor=BattleManager.actor
+    return unless actor && actor.respond_to?(:id) && actor.id>0 && actor.input
+    return unless defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id==actor.id
+    skill=actor.attack_skill_id
+    item=$data_skills[skill]
+    return unless item && actor.usable?(item)
+    targets=$game_troop.alive_members.map{|enemy| enemy.index}.select{|i| i.is_a?(Integer) && (0..63).include?(i)}.uniq.first(8)
+    return if targets.empty?
+    guard=actor.guard_skill_id
+    guard_item=$data_skills[guard]
+    guard=0 unless guard!=skill && guard_item && actor.usable?(guard_item)
+    options={['skill',skill]=>targets}
+    options[['skill',guard]]=[-1] if guard>0
+    friends=$game_party.battle_members
+    alive=friends.select{|b|b.alive?}.map{|b|b.index}
+    dead=friends.select{|b|b.dead?}.map{|b|b.index}
+    counts={}
+    actor.skills.sort_by{|v|v.id}.each do |v|
+      next if options.has_key?(['skill',v.id]) || !actor.usable?(v) || options.length>=48
+      available=targets_for_scope(v.scope,targets,alive,dead)
+      options[['skill',v.id]]=available unless available.empty?
+    end
+    if defined?(BS2CoopGuestInventory) && BS2CoopGuestInventory.ready?
+      BS2CoopGuestInventory.items.each do |v|
+        next if options.length>=64 || !actor.usable?(v)
+        qty=BS2CoopGuestInventory.item_number(v)
+        available=targets_for_scope(v.scope,targets,alive,dead)
+        next if qty<=0 || available.empty?
+        options[['item',v.id]]=available
+        counts[v.id]=qty
+      end
+    end
+    @candidate={:scene=>scene,:actor=>actor,:id=>actor.id,:action=>actor.input,:old_item=>actor.input.item,:skill=>skill,:targets=>targets,:guard=>guard,:options=>options,:counts=>counts}
+    @current_request=nil
+    @opened=false
+    @opened_at=nil
+    log('CANDIDATE',actor.id,skill,targets.join(','))
+  rescue StandardError => e
+    @candidate=nil
+    log('CAPTURE_ERROR',e.class,e.message)
+  end
+  def self.pump
+    return if @disabled
+    if @pending
+      p=File.join(IPC,'receipt.tsv')
+      begin
+        raw=File.open(p,'rb'){|f| f.read(513)}
+        if raw && raw.bytesize<=512 && raw[-1,1]=="\n"
+          a=raw.strip.split("\t")
+          if a[0]==@pending[0]
+            tag=@pending[1]
+            rid=@pending[3]
+            @pending=nil
+            log('RECEIPT',tag,a[1])
+            if tag==:world
+              BS2CoopSharedEvent.receipt(a[1]) if defined?(BS2CoopSharedEvent)
+            elsif a[1]!='changed'
+              @disabled=true;@queue.clear;@candidate=nil
+              return
+            end
+            @started=true if tag==:start
+            if tag==:open
+              if @candidate && @current_request==rid
+                @opened=true
+              else
+                enqueue(:cancel,['battle_input_finish',rid,'false'])
+              end
+            end
+            @opened_at=Time.now if tag==:open
+            @opened=false if tag==:finish || tag==:cancel
+          end
+        end
+      rescue IOError,SystemCallError
+      end
+      if @pending && Time.now-@pending[2]>10
+        log('DISABLED command timeout')
+        @disabled=true;@queue.clear;@candidate=nil;@pending=nil
+      end
+    end
+    return if @pending || @queue.empty? || !read_fresh('peers.tsv','BS2COOP1')
+    tag,fields=@queue.shift
+    @counter+=1
+    req='H'+Time.now.to_i.to_s+rand(1000000).to_s+@counter.to_s
+    row=([req]+fields).join("\t")+"\n"
+    File.open(File.join(IPC,'command.tsv'),'wb'){|f| f.write(row)}
+    @pending=[req,tag,Time.now,fields[1]]
+  rescue StandardError => e
+    log('PUMP_ERROR',e.class,e.message)
+    @disabled=true;@queue.clear;@candidate=nil
+  end
+  def self.selection
+    d=read_fresh('battle-input.tsv','BS2INPUT1')
+    return nil unless d
+    h,rows=d
+    return nil unless h.length==7 && h[3]==@current_request.to_s && h[4].to_i==@candidate[:id] && h[5]=='selected' && h[6]=='0'
+    row=rows.find{|line|line.start_with?("S\t")}
+    return nil unless row
+    a=row.split("\t")
+    return nil unless a.length==4 && ['skill','item'].include?(a[1]) && a[2]=~/\A[0-9]{1,6}\z/ && a[3]=~/\A-?[0-9]{1,2}\z/
+    [a[1],a[2].to_i,a[3].to_i]
+  end
+  def self.valid_candidate?(scene)
+    a=@candidate
+    a && a[:scene].equal?(scene) && BattleManager.actor.equal?(a[:actor]) && a[:actor].input.equal?(a[:action]) && a[:action].item.equal?(a[:old_item])
+  rescue StandardError
+    false
+  end
+  def self.waiting_for_guest?
+    return false unless @active && @candidate && !@disabled
+    a=@candidate
+    BattleManager.actor.equal?(a[:actor]) && a[:actor].input.equal?(a[:action])
+  rescue StandardError
+    false
+  end
+  def self.cancel_candidate(reason)
+    log('CANDIDATE_CANCEL',reason)
+    enqueue(:cancel,['battle_input_finish',@current_request,'false']) if @opened && @current_request && !@disabled
+    @candidate=nil
+    @opened=false
+    @current_request=nil
+    @current_request=nil
+  end
+  def self.tick(scene)
+    pump
+    return unless @active && @started && @candidate && !@disabled
+    return cancel_candidate('host manual fallback') if Input.trigger?(:F7)
+    return cancel_candidate('actor changed') unless valid_candidate?(scene)
+    return cancel_candidate('guest offline') unless host_online?
+    unless @current_request
+      return if @pending || !@queue.empty?
+      a=@candidate
+      option=a[:options].map do |key,targets|
+        kind,sid=key
+        text=kind+':'+sid.to_s+':'+targets.join(',')
+        text+=':'+a[:counts][sid].to_s if kind=='item'
+        text
+      end.join(';')
+      @last_request+=1
+      @current_request=@last_request
+      enqueue(:open,['battle_input_open',@current_request,a[:id],option])
+      log('OFFERED',a[:id],option)
+      return
+    end
+    return unless @opened
+    return cancel_candidate('timeout') if @opened_at && Time.now-@opened_at>60
+    ch=selection
+    return unless ch
+    a=@candidate
+    kind,sid,target=ch
+    guarding=kind=='skill' && a[:guard]>0 && sid==a[:guard] && target==-1
+    attacking=kind=='skill' && sid==a[:skill] && a[:targets].include?(target)
+    offered=a[:options][[kind,sid]]
+    return cancel_candidate('invalid selection') unless offered && offered.include?(target)
+    actor=a[:actor];action=a[:action]
+    selected=kind=='item' ? $data_items[sid] : $data_skills[sid]
+    return cancel_candidate('action no longer usable') unless selected && actor.usable?(selected)
+    if kind=='item'
+      return cancel_candidate('guest item no longer owned') unless defined?(BS2CoopGuestInventory) && BS2CoopGuestInventory.item_number(selected)>0
+    elsif !guarding && !attacking
+      return cancel_candidate('skill not learned') unless actor.skills.any?{|v|v.id==selected.id}
+    end
+    if !guarding && !attacking
+      return cancel_candidate('scope changed') unless ([1,7,9].include?(selected.scope) && target>=0) || ([2,3,4,5,6,8,10,11].include?(selected.scope) && target==-1)
+    end
+    if target>=0
+      if attacking || selected.scope==1
+        return cancel_candidate('enemy target no longer alive') unless $game_troop.alive_members.any?{|enemy|enemy.index==target}
+      elsif selected.scope==7
+        return cancel_candidate('ally target no longer alive') unless $game_party.battle_members.any?{|b|b.index==target && b.alive?}
+      elsif selected.scope==9
+        return cancel_candidate('ally target no longer dead') unless $game_party.battle_members.any?{|b|b.index==target && b.dead?}
+      end
+    end
+    rid=@current_request
+    @current_request=nil
+    @opened=false
+    if guarding
+      action.set_guard
+      action.target_index=-1
+    elsif attacking
+      action.set_attack
+      action.target_index=target
+    elsif kind=='item'
+      action.set_item(sid)
+      action.target_index=target
+    else
+      action.set_skill(sid)
+      action.target_index=target
+      actor.last_skill.object=selected if actor.respond_to?(:last_skill) && actor.last_skill
+    end
+    win=scene.instance_variable_get(:@actor_command_window)
+    win.deactivate if win && win.respond_to?(:deactivate)
+    @candidate=nil
+    enqueue(:finish,['battle_input_finish',rid,'true'])
+    marker=kind=='item' ? 'REMOTE_ITEM_SELECTED' : (guarding ? 'REMOTE_GUARD_SELECTED' : (attacking ? 'REMOTE_ATTACK_SELECTED' : 'REMOTE_SKILL_SELECTED'))
+    log(marker,a[:id],sid,target)
+    scene.send(:next_command)
+  rescue StandardError => e
+    log('HOST_ATTACK_ERROR',e.class,e.message)
+    @disabled=true;@queue.clear;@candidate=nil
+  end
+end
+
+if defined?(BattleManager)
+  singleton=class << BattleManager;self;end
+  if BattleManager.respond_to?(:battle_start)
+    singleton.class_eval do
+      alias_method :bs2_host_attack_orig_start,:battle_start
+      def battle_start(*args,&block)
+        result=bs2_host_attack_orig_start(*args,&block)
+        BS2CoopHostAttack.begin_battle
+        result
+      end
+    end
+  end
+  if BattleManager.respond_to?(:battle_end)
+    singleton.class_eval do
+      alias_method :bs2_host_attack_orig_end,:battle_end
+      def battle_end(*args,&block)
+        BS2CoopHostAttack.end_battle(args[0])
+        bs2_host_attack_orig_end(*args,&block)
+      end
+    end
+  end
+end
+if defined?(Scene_Base) && Scene_Base.method_defined?(:update_basic)
+  class Scene_Base
+    alias_method :bs2_host_attack_orig_basic,:update_basic
+    def update_basic(*args,&block)
+      result=bs2_host_attack_orig_basic(*args,&block)
+      BS2CoopHostAttack.pump
+      result
+    end
+  end
+end
+if defined?(Scene_Battle) && Scene_Battle.method_defined?(:start_actor_command_selection) && Scene_Battle.method_defined?(:update) && Scene_Battle.method_defined?(:execute_action)
+  class Scene_Battle
+    alias_method :bs2_host_attack_orig_actor_selection,:start_actor_command_selection
+    alias_method :bs2_host_attack_orig_update,:update
+    alias_method :bs2_host_attack_orig_execute,:execute_action
+    def start_actor_command_selection(*args,&block)
+      result=bs2_host_attack_orig_actor_selection(*args,&block)
+      BS2CoopHostAttack.capture(self)
+      result
+    end
+    def update(*args,&block)
+      result=bs2_host_attack_orig_update(*args,&block)
+      BS2CoopHostAttack.tick(self)
+      result
+    end
+    def execute_action(*args,&block)
+      subject=@subject
+      action=subject.current_action if subject && subject.respond_to?(:current_action)
+      # Record only a genuinely executed engine action, with no synthetic damage.
+      result=bs2_host_attack_orig_execute(*args,&block)
+      BS2CoopHostAttack.action(subject,action)
+      result
+    end
+  end
+  BS2CoopHostAttack.log('HOOK installed')
+else
+  BS2CoopHostAttack.log('HOOK skipped')
+end
+
+
+
+# Leave the command window active so ATB wait behaviour is preserved,
+# but temporarily ignore host keyboard commands for a guest-owned actor.
+# F7 on the host releases the local fallback in case the guest disconnects.
+if defined?(Window_ActorCommand)
+  [:process_handling,:process_cursor_move,:process_ok,:process_cancel].each do |method|
+    original=("bs2_guest_input_lock_orig_"+method.to_s).to_sym
+    if Window_ActorCommand.method_defined?(method) && !Window_ActorCommand.method_defined?(original)
+      Window_ActorCommand.class_eval do
+        alias_method original,method
+        define_method(method) do |*args,&block|
+          return if BS2CoopHostAttack.waiting_for_guest?
+          send(original,*args,&block)
+        end
+      end
+    end
+  end
+  BS2CoopHostAttack.log('GUEST_INPUT_LOCK installed')
+end
+

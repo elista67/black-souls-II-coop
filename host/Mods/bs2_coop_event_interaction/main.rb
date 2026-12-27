@@ -1,0 +1,342 @@
+# encoding: UTF-8
+# Only reviewed original battle, pure dialogue, and simple story events.
+module BS2CoopEventInteraction
+  ROOT=File.expand_path(File.dirname(__FILE__))
+  IPC=File.join(File.dirname(ROOT),'bs2_coop_probe')
+  RULES={[29,24]=>[177],[37,8]=>[65,66,67,68,69,70],[37,31]=>[65,66,67,68,69,70],[37,32]=>[65,66,67,68,69,70],[37,33]=>[65,66,67,68,69,70],[37,34]=>[65,66,67,68,69,70],[37,35]=>[65,66,67,68,69,70],[37,36]=>[65,66,67,68,69,70],[37,38]=>[65,66,67,68,69,70],[37,39]=>[65,66,67,68,69,70],[37,40]=>[65,66,67,68,69,70],[37,42]=>[65,66,67,68,69,70],[37,43]=>[65,66,67,68,69,70],[37,44]=>[65,66,67,68,69,70],[37,45]=>[65,66,67,68,69,70],[37,46]=>[65,66,67,68,69,70],[37,48]=>[65,66,67,68,69,70],[37,49]=>[65,66,67,68,69,70],[37,50]=>[65,66,67,68,69,70],[37,51]=>[65,66,67,68,69,70],[37,52]=>[65,66,67,68,69,70],[47,7]=>[129],[51,13]=>[1],[51,14]=>[1],[51,15]=>[3],[51,16]=>[4],[53,15]=>[8],[53,16]=>[8],[53,17]=>[8],[53,19]=>[4],[53,20]=>[8],[53,21]=>[8]}
+  DIALOGUES=[[1,9],[1,11],[1,12],[1,13],[1,14],[1,15],[1,30],[29,11],[29,23],[37,75],[47,20],[51,4],[51,5],[51,57],[51,70],[51,71],[51,72],[51,74],[51,75],[51,79],[51,95],[52,31],[52,32],[52,33],[52,34],[52,36],[52,48],[52,49],[53,2],[53,34],[53,41],[53,42],[53,43],[53,44],[53,46],[53,47],[53,48],[53,49],[53,50],[53,52],[53,53],[53,54],[53,55],[53,56],[54,5],[55,5],[101,17],[101,19],[101,20],[101,31]]
+  TOUCHES=[[51,93],[51,94]]
+  PICKUPS={[29,19]=>[[127,101,1],[126,9,1],[126,27,9],[126,28,9],[126,29,1]],[37,55]=>[[128,47,1],[128,26,1],[127,156,1]],[37,56]=>[[126,11,1]],[37,58]=>[[126,26,1]],[37,59]=>[[126,18,1]],[37,60]=>[[126,39,1]],[37,61]=>[[126,49,1]],[37,62]=>[[126,3,3]],[37,63]=>[[126,47,1]],[37,64]=>[[126,26,1]],[37,65]=>[[126,19,1]],[37,66]=>[[126,11,1]],[37,67]=>[[126,40,1]],[37,69]=>[[128,40,1]],[37,70]=>[[126,40,1]],[37,72]=>[[126,11,1]],[37,73]=>[[126,5,1]],[37,74]=>[[126,23,1]],[47,12]=>[[126,11,1]],[47,13]=>[[126,42,1]],[47,14]=>[[126,31,1]],[47,15]=>[[126,13,1]],[47,16]=>[[126,32,1]],[51,61]=>[[126,3,1]],[51,62]=>[[126,32,1]],[51,63]=>[[126,30,1]],[51,64]=>[[126,30,1]],[51,65]=>[[126,9,1]],[52,27]=>[[126,3,1]],[53,22]=>[[126,32,1]],[53,23]=>[[126,9,1]],[53,24]=>[[126,53,1],[126,56,1]],[53,25]=>[[126,5,1]],[53,26]=>[[126,18,5]],[53,27]=>[[126,37,1]],[53,28]=>[[126,11,1]],[53,29]=>[[126,3,1]],[53,57]=>[[126,15,1]],[53,59]=>[[126,46,1]],[53,60]=>[[128,43,1]]}
+  ALL_KEYS=(RULES.keys+DIALOGUES+TOUCHES+PICKUPS.keys).uniq
+  @pending=nil;@last_intent=nil;@counter=0
+  @wait_battle_until=nil;@story_until=nil;@request_baseline=0
+  def self.log(*v)
+    File.open(File.join(ROOT,'interaction.log'),'ab'){|f|f.puts(v.join(' '))}
+  rescue StandardError
+    nil
+  end
+  def self.read_file(name,magic)
+    p=File.join(IPC,name)
+    return nil if Time.now-File.mtime(p)>2
+    raw=File.open(p,'rb'){|f|f.read(4097)}
+    return nil unless raw && raw.bytesize<=4096 && raw[-1,1]=="\n"
+    rows=raw.split("\n");h=rows.shift.to_s.split("\t")
+    return nil unless h[0]==magic && h[1]=='online' && ['1','2'].include?(h[2])
+    [h,rows]
+  rescue IOError,SystemCallError
+    nil
+  end
+  def self.state
+    d=read_file('event-status.tsv','BS2EVENT1')
+    return nil unless d
+    h,rows=d
+    result={:role=>h[2].to_i,:targets=>[]}
+    rows.each do |line|
+      a=line.split("\t")
+      if a[0]=='T' && a.length==5 && a[1..-1].all?{|v|v=~/\A[0-9]{1,6}\z/}
+        target=a[1..-1].map{|v|v.to_i}
+        result[:targets]<<target
+        result[:target]||=target
+      elsif a[0]=='P' && a.length==4 && a[1..-1].all?{|v|v=~/\A[0-9]{1,16}\z/}
+        result[:intent]=a[1..-1].map{|v|v.to_i}
+      elsif a[0]=='R' && a.length==3 && a[1]=~/\A[0-9]{1,16}\z/ && ['0','1'].include?(a[2])
+        result[:result]=[a[1].to_i,a[2]=='1']
+      end
+    end
+    result
+  end
+  def self.safe_map?
+    $game_map && $game_player && $game_message && $game_self_switches && $game_switches &&
+      !$game_map.interpreter.running? && !$game_message.busy? && !$game_player.transfer?
+  end
+  def self.pickup_list?(list,map,id)
+    expected=PICKUPS[[map,id]]
+    return false unless expected && list && list.length==expected.length+2
+    return false unless list[0].code==123 && list[0].parameters==['A',0] && list[-1].code==0
+    expected.each_with_index.all? do |row,i|
+      code,item,count=row
+      cmd=list[i+1]
+      params=[item,0,0,count]
+      params<<false if code!=126
+      cmd.code==code && cmd.parameters==params
+    end
+  end
+  def self.pickup_item(code,id)
+    case code
+    when 126 then $data_items[id]
+    when 127 then $data_weapons[id]
+    when 128 then $data_armors[id]
+    end
+  end
+  def self.pickup_ready?(map,id)
+    return false unless defined?(BS2CoopGuestInventory) && BS2CoopGuestInventory.ready?
+    bag=BS2CoopGuestInventory.export
+    return false unless bag
+    rows=PICKUPS[[map,id]]
+    return false unless rows && rows.all?{|code,item,n| pickup_item(code,item)}
+    rows.each do |code,item,n|
+      kind={126=>:item,127=>:weapon,128=>:armor}[code]
+      bag[kind][item]=[bag[kind][item].to_i+n,999999].min
+    end
+    BS2CoopGuestInventory.valid?(bag)
+  end
+  def self.host_pickup?(list,map,id)
+    data=defined?(BS2Progress) ? BS2Progress.read_state : nil
+    data && data[:role]==1 && pickup_list?(list,map,id) && !$game_self_switches[[map,id,'A']]
+  end
+  def self.host_blocks_pickup?(event)
+    return false unless $game_map && event
+    map=$game_map.map_id;id=event.id
+    host_pickup?(event.instance_variable_get(:@list),map,id) && !pickup_ready?(map,id)
+  end
+  def self.share_pickup_reward(map,id,code,item_id,count)
+    return false unless defined?(BS2CoopGuestInventory) && BS2CoopGuestInventory.ready?
+    item=pickup_item(code,item_id)
+    return false unless item
+    BS2CoopGuestInventory.with_bag{$game_party.gain_item(item,count,false)}
+    log('SHARED_PICKUP_REWARD',map,id,code,item_id,count)
+    true
+  end
+  def self.event_kind(e,map,id)
+    return nil unless e && !e.instance_variable_get(:@erased) && e.instance_variable_get(:@page)
+    list=e.instance_variable_get(:@list)
+    return nil unless list
+    trigger=e.instance_variable_get(:@trigger)
+    troops=RULES[[map,id]]
+    if troops && trigger==2 && !$game_self_switches[[map,id,'D']] &&
+      list.any?{|c|c.code==301 && c.parameters[0]==0 && troops.include?(c.parameters[1])}
+      return :battle
+    end
+    if trigger==0 && !$game_self_switches[[map,id,'A']] && pickup_list?(list,map,id)
+      return :pickup
+    end
+    codes=list.map{|c|c.code}
+    if DIALOGUES.include?([map,id]) && trigger==0 && codes.include?(101) &&
+      codes.all?{|v|[0,101,401,108,408,102,402,403,404].include?(v)}
+      return :dialogue
+    end
+    if TOUCHES.include?([map,id]) && trigger==1 && !$game_switches[107] &&
+      codes.all?{|v|[0,212,121].include?(v)} && list.any?{|c|c.code==121 && c.parameters==[107,107,0]}
+      return :story
+    end
+    nil
+  end
+  def self.event_ready(map,id)
+    return nil unless safe_map? && $game_map.map_id==map
+    e=$game_map.events[id]
+    kind=event_kind(e,map,id)
+    return nil unless kind
+    return nil if kind==:pickup && !pickup_ready?(map,id)
+    return nil if e.respond_to?(:starting) && e.starting
+    e
+  end
+  def self.report_all
+    return unless safe_map?
+    map=$game_map.map_id
+    rows=[]
+    ALL_KEYS.each do |m,id|
+      next unless m==map
+      e=event_ready(m,id)
+      rows<<[id,e.x,e.y] if e
+    end
+    peer=peer_position
+    px,py=(peer && peer[0]==map) ? peer[1,2] : [$game_player.x,$game_player.y]
+    rows.sort_by!{|id,x,y|[(px-x).abs+(py-y).abs,id]}
+    File.open(File.join(IPC,'event-report.tsv'),'wb') do |f|
+      f.puts(['B',map].join("\t"))
+      rows.first(32).each{|r|f.puts(r.join("\t"))}
+    end
+  rescue IOError,SystemCallError
+    nil
+  end
+  def self.peer_position
+    d=read_file('peers.tsv','BS2COOP1')
+    return nil unless d && d[0][2]=='1'
+    row=d[1].find{|s|s.split("\t")[0]=='2'}
+    a=row.to_s.split("\t")
+    return nil unless a.length==6 && a.all?{|v|v=~/\A[0-9]{1,16}\z/}
+    [a[1].to_i,a[2].to_i,a[3].to_i]
+  end
+  def self.peer_near?(map,e)
+    p=peer_position
+    p && p[0]==map && (p[1]-e.x).abs+(p[2]-e.y).abs<=2
+  end
+  def self.guest_enabled?
+    defined?(BS2Progress) && BS2Progress.saving_blocked?
+  end
+  def self.submit(kind,a,b,metadata)
+    return false if @pending
+    @counter+=1
+    req='E'+Time.now.to_i.to_s+rand(1000000).to_s+@counter.to_s
+    File.open(File.join(IPC,'event-command.tsv'),'wb'){|f|f.puts([req,kind,a,b].join("\t"))}
+    @pending=[req,kind,Time.now,metadata]
+    log('SEND',kind,a,b,req)
+    true
+  rescue IOError,SystemCallError
+    false
+  end
+  def self.request(event_id=nil)
+    return unless guest_enabled? && safe_map? && !@pending && !@wait_battle_until
+    return if @story_until && Time.now<@story_until
+    data=state
+    return unless data && data[:role]==2
+    t=event_id ? data[:targets].find{|v|v[0]==$game_map.map_id && v[1]==event_id} : data[:target]
+    return unless t && t[0]==$game_map.map_id && ALL_KEYS.include?([t[0],t[1]])
+    return unless ($game_player.x-t[2]).abs+($game_player.y-t[3]).abs<=2
+    kind=RULES.has_key?([t[0],t[1]]) ? :battle : :story
+    @request_baseline=data[:result] ? data[:result][0] : 0
+    submit('request',t[0],t[1],[t[0],t[1],kind])
+  end
+  def self.guest_intercepts?(event)
+    reviewed=false
+    return false unless guest_enabled? && $game_map && event
+    m=$game_map.map_id;id=event.id
+    return false unless ALL_KEYS.include?([m,id])
+    data=state
+    return false if data && data[:role]==1
+    # The host's current reviewed page is authoritative. A guest may have
+    # different local story flags, so a host-published target takes priority.
+    remote=data && data[:targets].any?{|v|v[0]==m && v[1]==id}
+    local=event_kind(event,m,id)
+    return false unless remote || local
+    reviewed=true
+    request(id)
+    true
+  rescue StandardError=>e
+    log('INTERCEPT_ERROR',e.class,e.message)
+    reviewed
+  end
+  def self.check_receipt
+    return unless @pending
+    req,kind,t,meta=@pending
+    begin
+      p=File.join(IPC,'event-receipt.tsv')
+      raw=File.open(p,'rb'){|f|f.read(1025)}
+      a=raw.to_s.split("\t")
+      if a[0]==req && raw[-1,1]=="\n"
+        @pending=nil
+        ok=['changed','unchanged'].include?(a[1])
+        log('RECEIPT',kind,a[1])
+        if ok && kind=='request'
+          if meta && meta[2]==:battle
+            @wait_battle_until=Time.now+90;@wait_map=meta[0]
+          else
+            @story_until=Time.now+3
+          end
+        elsif ok && kind=='resolve' && meta && meta[1]
+          map,id,etype=meta[2],meta[3],meta[4]
+          event=event_ready(map,id)
+          guest_ok=etype!=:battle || (defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id)
+          if event && event_kind(event,map,id)==etype && peer_near?(map,event) && guest_ok
+            event.start
+            log('HOST_EVENT_STARTED',map,id,meta[0],etype)
+          else
+            log('HOST_EVENT_ABORTED revalidation',meta[0])
+          end
+        end
+        return
+      end
+    rescue IOError,SystemCallError
+    end
+    if Time.now-t>5
+      log('RECEIPT_TIMEOUT',kind);@pending=nil
+    end
+  end
+  def self.tick
+    check_receipt
+    d=state
+    return unless d
+    if d[:role]==1
+      report_all
+      p=d[:intent]
+      if p && !@pending && p[0]!=@last_intent
+        @last_intent=p[0]
+        map,id=p[1],p[2]
+        e=event_ready(map,id)
+        etype=event_kind(e,map,id) if e
+        accepted=!!(e && etype && peer_near?(map,e))
+        if accepted && etype==:battle
+          if defined?(BS2CoopGuestSlot)
+            BS2CoopGuestSlot.spawn_guest unless BS2CoopGuestSlot.guest_id
+            accepted=!!BS2CoopGuestSlot.guest_id
+          else
+            accepted=false
+          end
+        end
+        submit('resolve',p[0],accepted ? 1 : 0,[p[0],accepted,map,id,etype])
+      end
+    elsif guest_enabled?
+      outcome=d[:result]
+      if outcome && outcome[0]>@request_baseline && !outcome[1]
+        @wait_battle_until=nil;@story_until=nil
+      end
+      if @wait_battle_until
+        if defined?(BS2CoopNativePreview) && BS2CoopNativePreview.snapshot && safe_map? && $game_map.map_id==@wait_map
+          BS2CoopNativePreview.enter
+          if BS2CoopNativePreview.active?
+            @wait_battle_until=nil
+            log('GUEST_BATTLE_AUTO_OPEN')
+          end
+        elsif Time.now>@wait_battle_until
+          @wait_battle_until=nil;log('BATTLE_WAIT_EXPIRED')
+        end
+      end
+    end
+  rescue StandardError=>e
+    log('TICK_ERROR',e.class,e.message)
+  end
+end
+if defined?(Game_Event) && Game_Event.method_defined?(:start)
+  class Game_Event
+    alias_method :bs2_event_interact_orig_start,:start
+    def start(*args,&block)
+      return if BS2CoopEventInteraction.host_blocks_pickup?(self)
+      return if BS2CoopEventInteraction.guest_intercepts?(self)
+      bs2_event_interact_orig_start(*args,&block)
+    end
+  end
+end
+if defined?(Scene_Map) && Scene_Map.method_defined?(:update)
+  class Scene_Map
+    alias_method :bs2_event_interact_orig_update,:update
+    def update(*args,&block)
+      result=bs2_event_interact_orig_update(*args,&block)
+      t=(@bs2_event_interact_ticks||0)+1
+      @bs2_event_interact_ticks=t
+      BS2CoopEventInteraction.request if Input.trigger?(:F6)
+      BS2CoopEventInteraction.tick if t%12==1
+      result
+    end
+  end
+end
+BS2CoopEventInteraction.log('HOOK installed')
+
+# Preserve original event commands and only mirror gains inside the verified one-time pickup.
+if defined?(Game_Interpreter) && Game_Interpreter.method_defined?(:setup)
+  class Game_Interpreter
+    alias_method :bs2_pickup_orig_setup,:setup
+    def setup(list,event_id=0,*args,&block)
+      result=bs2_pickup_orig_setup(list,event_id,*args,&block)
+      @bs2_pickup=nil;@bs2_pickup_done={}
+      if BS2CoopEventInteraction.host_pickup?(list,@map_id,@event_id) && BS2CoopEventInteraction.pickup_ready?(@map_id,@event_id)
+        @bs2_pickup=BS2CoopEventInteraction::PICKUPS[[@map_id,@event_id]]
+      end
+      result
+    end
+    [126,127,128].each do |code|
+      method=("command_"+code.to_s).to_sym
+      if method_defined?(method)
+        original=("bs2_pickup_orig_"+code.to_s).to_sym
+        alias_method original,method
+        define_method(method) do |*args,&block|
+          result=send(original,*args,&block)
+          row=@bs2_pickup && @index>=1 ? @bs2_pickup[@index-1] : nil
+          if row && row[0]==code && !@bs2_pickup_done[@index]
+            @bs2_pickup_done[@index]=BS2CoopEventInteraction.share_pickup_reward(@map_id,@event_id,*row)
+          end
+          result
+        end
+      end
+    end
+  end
+end

@@ -1,0 +1,321 @@
+"""Two-player session server. No original game assets or scripts required."""
+import argparse
+import copy
+import asyncio
+import hmac
+import ipaddress
+import secrets
+import re
+from dataclasses import dataclass
+from protocol import VERSION, MAX_FRAME, ProtocolError, receive, send, position, integer
+from gameplay import Battle, World, CommandError, ENCOUNTER
+from battle_observation import BattleObservation
+from battle_input_queue import BattleInputQueue
+from avatar_profile import validate_avatar
+from world_progress_store import ProgressStore
+from event_intents import EventIntents,TTL
+from guest_bag import GuestBag
+from guest_character import GuestCharacter
+from dialogue import Dialogue
+
+@dataclass
+class Player:
+    slot: int
+    name: str
+    token: str
+    writer: object = None
+    pos: object = None
+    avatar: object = None
+
+class Session:
+    def __init__(self, password='', save_path=None, progress_rules=None, progress_path=None, event_rules=(), build_id=None):
+        self.password = password
+        if build_id is not None and (not isinstance(build_id,str) or not re.fullmatch(r"[a-f0-9]{64}",build_id)):
+            raise ValueError("invalid compatibility fingerprint")
+        self.build_id=build_id
+        self.players = {}
+        self.revision = 0
+        self.lock = asyncio.Lock()
+        self.connections = set()
+        self.world = World(save_path)
+        self.progress = ProgressStore(progress_rules or {}, progress_path)
+        self.event_intents = EventIntents(event_rules)
+        self.guest_bag=GuestBag()
+        self.guest_character=GuestCharacter()
+        self.dialogue=Dialogue()
+        self.battle = None
+        self.observed_battle = BattleObservation()
+        self.battle_input = BattleInputQueue()
+
+    def snapshot(self):
+        return {'type': 'snapshot', 'revision': self.revision, 'players': [
+            {'id': p.slot, 'name': p.name, 'online': p.writer is not None, 'position': p.pos, 'avatar':p.avatar}
+            for p in sorted(self.players.values(), key=lambda p:p.slot)],
+            'world':self.world.state, 'battle':self.battle.snapshot(self.online()) if self.battle else None, 'battle_observation':self.observed_battle.snapshot(self.online()), 'battle_input':self.battle_input.snapshot(self.online())}
+
+    def online(self):
+        return {i for i,p in self.players.items() if p.writer is not None}
+
+    def command(self, player, msg):
+        if msg['type']=='battle_observe':
+            if player.slot!=1:
+                raise CommandError('only host may report observed battles')
+            changed=self.observed_battle.apply(msg)
+            if msg.get('event')=='end':self.battle_input.cancel()
+            return changed
+        if msg['type']=='battle_input_open':
+            return self.battle_input.open(player.slot,msg,self.observed_battle,self.online())
+        if msg['type']=='battle_input_choose':
+            return self.battle_input.choose(player.slot,msg,self.observed_battle,self.online())
+        if msg['type']=='battle_input_finish':
+            return self.battle_input.finish(player.slot,msg,self.observed_battle,self.online())
+        if msg['type'] in ('event_report','event_report_batch','event_request','event_resolve'):
+            positions={i:p.pos for i,p in self.players.items() if p.writer is not None and p.pos is not None}
+            battle_active=self.observed_battle.state=='active' or bool(self.battle and self.battle.status=='active')
+            handler={'event_report':self.event_intents.report,'event_report_batch':self.event_intents.report_batch,'event_request':self.event_intents.request,'event_resolve':self.event_intents.resolve}[msg['type']]
+            return handler(player.slot,msg,positions,battle_active)
+        if msg['type']=='dialogue_cursor':return self.dialogue.select(player.slot,msg)
+        if msg['type']=='dialogue_report':
+            positions={i:p.pos for i,p in self.players.items() if p.writer is not None and p.pos is not None}
+            return self.dialogue.report(player.slot,msg,positions)
+        if msg['type']=='guest_equip_request':
+            active=self.observed_battle.state=='active' or bool(self.battle and self.battle.status=='active')
+            return self.guest_character.request_equip(player.slot,msg,self.guest_bag.bag,active)
+        if msg['type']=='guest_equip_resolve':return self.guest_character.resolve_equip(player.slot,msg)
+        if msg['type']=='guest_character_offer':return self.guest_character.offer(player.slot,msg,self.online())
+        if msg['type']=='guest_character_update':return self.guest_character.update(player.slot,msg)
+        if msg['type']=='guest_bag_offer':return self.guest_bag.offer(player.slot,msg,self.online())
+        if msg['type']=='guest_bag_update':return self.guest_bag.update(player.slot,msg)
+        if msg['type']=='world_patch':
+            if player.slot!=1:
+                raise CommandError('only host may patch shared progress')
+            return self.progress.patch(msg.get('expected_revision'),msg.get('entries'))['changed']
+        if msg['type']=='progress_set':
+            if player.slot!=1:
+                raise CommandError('only host may confirm world changes')
+            if self.battle and self.battle.status=='active':
+                raise CommandError('world changes locked during battle')
+            return self.world.set_flag(msg.get('key'),msg.get('value'),msg.get('expected_revision'))
+        if msg['type']=='battle_start':
+            if player.slot!=1:
+                raise CommandError('only host may start battle')
+            if msg.get('encounter')!=ENCOUNTER:
+                raise CommandError('unknown prototype encounter')
+            if ENCOUNTER in self.world.state['completed']:
+                raise CommandError('encounter already completed')
+            if self.battle and self.battle.status=='active':
+                raise CommandError('battle already active')
+            if self.online()!={1,2} or any(p.pos is None for p in self.players.values()):
+                raise CommandError('both players must be online with map positions')
+            if self.players[1].pos['map_id']!=self.players[2].pos['map_id']:
+                raise CommandError('both players must be on the same map')
+            self.battle=Battle()
+            return True
+        if msg['type']=='battle_action':
+            if self.battle is None:
+                raise CommandError('no battle')
+            trial=copy.deepcopy(self.battle)
+            changed=trial.submit(player.slot,msg.get('battle_id'),msg.get('turn'),msg.get('action'),self.online())
+            if changed:
+                if trial.status=='won':self.world.complete(ENCOUNTER)
+                self.battle=trial
+            return changed
+        raise ProtocolError('unknown message type')
+
+    def world_query(self,msg):
+        if msg['type']=='dialogue_status':
+            host=self.players.get(1)
+            return self.dialogue.snapshot(self.online(),host.pos['map_id'] if host and host.pos else None)
+        if msg['type']=='guest_character_status':return self.guest_character.snapshot()
+        if msg['type']=='guest_bag_status':
+            known=msg.get('known_revision')
+            if known is not None:
+                if not integer(known,0,2**53-1):raise CommandError('invalid bag revision hint')
+                if known==self.guest_bag.revision:
+                    return {'type':'guest_bag_status','revision':known,'unchanged':True}
+            return self.guest_bag.snapshot()
+        if msg['type']=='battle_options':return self.battle_input.page(msg)
+        if msg['type']=='event_status':
+            targets=self.event_intents.fresh_targets()
+            guest=self.players.get(2)
+            if guest and guest.pos:
+                p=guest.pos
+                targets.sort(key=lambda t:(t.map_id!=p['map_id'],abs(t.x-p['x'])+abs(t.y-p['y']),t.event_id))
+            rows=[dict(map_id=t.map_id,event_id=t.event_id,x=t.x,y=t.y) for t in targets]
+            pending=self.event_intents.snapshot()
+            return {'type':'event_status','target':rows[0] if rows else None,'targets':rows,'pending':pending,'result':self.event_intents.last_result}
+        if msg['type']=='world_info':
+            return {'type':'world_info','revision':self.progress.revision,'count':len(self.progress.values)}
+        if msg['type']=='world_page':
+            return dict(self.progress.page(msg.get('revision'),msg.get('cursor',0),msg.get('limit',32)),type='world_page')
+        if msg['type']=='world_delta':
+            # One delta per response prevents network frame overflow even for long keys.
+            entries=self.progress.after(msg.get('revision'),1)
+            return {'type':'world_delta','latest':self.progress.revision,'delta':entries[0] if entries else None}
+        raise CommandError('unknown world query')
+
+    async def broadcast(self):
+        # Called only while holding the session lock, so snapshots have a total order.
+        self.revision += 1
+        while True:
+            message = self.snapshot()
+            active = [p for p in self.players.values() if p.writer is not None]
+            results = await asyncio.gather(*(send(p.writer, message) for p in active), return_exceptions=True)
+            changed = False
+            for p, result in zip(active, results):
+                if isinstance(result, BaseException):
+                    p.writer.close()
+                    p.writer = None
+                    changed = True
+            if not changed:
+                return
+            self.revision += 1
+
+    async def join(self, msg, writer):
+        if msg.get('type') != 'hello' or type(msg.get('version')) is not int or msg['version'] != VERSION:
+            raise ProtocolError('protocol version mismatch; send hello first')
+        if self.build_id is not None:
+            build=msg.get('build_id')
+            if not isinstance(build,str) or not hmac.compare_digest(build.encode('utf-8','replace'),self.build_id.encode('ascii')):
+                raise ProtocolError('game/mod build mismatch')
+        supplied = msg.get('password', '')
+        if not isinstance(supplied, str) or not hmac.compare_digest(supplied.encode('utf-8', 'replace'), self.password.encode('utf-8')):
+            raise ProtocolError('incorrect session password')
+        token = msg.get('resume')
+        if token is not None:
+            if not isinstance(token, str):
+                raise ProtocolError('invalid resume token')
+            player = next((p for p in self.players.values() if hmac.compare_digest(token.encode('utf-8', 'replace'), p.token.encode())), None)
+            if player is None or player.writer is not None:
+                raise ProtocolError('resume token unknown or player already connected')
+        else:
+            name = msg.get('name')
+            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 24 or not name.isprintable():
+                raise ProtocolError('name must be 1?24 printable characters')
+            slot = next((i for i in (1, 2) if i not in self.players), None)
+            if slot is None:
+                raise ProtocolError('session full; disconnected players reserve their slots')
+            player = Player(slot, name.strip(), secrets.token_urlsafe(24))
+            self.players[slot] = player
+        player.writer = writer
+        try:
+            await send(writer, {'type':'welcome', 'id':player.slot, 'resume':player.token,
+                                'next_seq':0 if player.pos is None else player.pos['seq']+1})
+        except BaseException:
+            player.writer = None
+            if token is None:
+                del self.players[player.slot]
+            raise
+        return player
+
+    async def handle(self, reader, writer):
+        player = None
+        self.connections.add(writer)
+        try:
+            hello = await asyncio.wait_for(receive(reader), 5)
+            if hello is None:
+                return
+            async with self.lock:
+                player = await self.join(hello, writer)
+                await self.broadcast()
+            while True:
+                msg = await receive(reader)
+                if msg is None:
+                    break
+                async with self.lock:
+                    if player.writer is not writer:
+                        break
+                    if msg['type'] == 'position':
+                        pos = position(msg)
+                        if self.battle and self.battle.status=='active':
+                            await send(writer,{'type':'command_error','reason':'movement locked during battle'})
+                            continue
+                        if player.pos is None or pos['seq'] > player.pos['seq']:
+                            player.pos = pos
+                            await self.broadcast()
+                    elif msg['type'] == 'avatar':
+                        try:
+                            data=validate_avatar(msg.get('profile'))
+                        except (CommandError,UnicodeError):
+                            await send(writer,{'type':'command_error','reason':'invalid avatar profile'})
+                        else:
+                            if data!=player.avatar:
+                                player.avatar=data
+                                await self.broadcast()
+                    elif msg['type'] == 'ping':
+                        await send(writer, {'type':'pong'})
+                    else:
+                        request=msg.get('request_id')
+                        if request is not None and (not isinstance(request,str) or not 1<=len(request)<=32 or not request.isascii() or not request.isalnum()):
+                            raise ProtocolError('invalid request ID')
+                        try:
+                            if msg['type'] in ('world_info','world_page','world_delta','event_status','battle_options','guest_bag_status','dialogue_status','guest_character_status'):
+                                if request is None:raise CommandError('world query needs request ID')
+                                response=self.world_query(msg)
+                                await send(writer,dict(response,request_id=request))
+                                continue
+                            # Disk commits can be slow on a busy Windows drive.
+                            # Keep the event loop responsive while the existing
+                            # session lock preserves command order.
+                            if msg['type'] in ('progress_set','battle_action','world_patch'):
+                                changed=await asyncio.to_thread(self.command,player,msg)
+                            else:
+                                changed=self.command(player,msg)
+                        except CommandError as exc:
+                            await send(writer,{'type':'command_error','reason':str(exc),'request_id':request})
+                        else:
+                            if changed:await self.broadcast()
+                            if request is not None:
+                                await send(writer,{'type':'command_result','request_id':request,'changed':changed})
+        except ProtocolError as exc:
+            try:
+                await send(writer, {'type':'error', 'reason':str(exc)})
+            except (OSError, asyncio.TimeoutError):
+                pass
+        except (OSError, asyncio.TimeoutError, ConnectionError):
+            pass
+        finally:
+            async with self.lock:
+                if player and player.writer is writer:
+                    player.writer = None
+                    await self.broadcast()
+            self.connections.discard(writer)
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
+
+    async def close(self):
+        writers = list(self.connections)
+        for writer in writers:
+            writer.close()
+        await asyncio.gather(*(w.wait_closed() for w in writers), return_exceptions=True)
+
+async def main(args):
+    if not ipaddress.ip_address(args.bind).is_loopback and not args.password:
+        raise SystemExit('For non-loopback binding, set a session password. Use a trusted LAN/VPN, not the public internet.')
+    session = Session(args.password,args.save)
+    server = await asyncio.start_server(session.handle, args.bind, args.port, limit=MAX_FRAME)
+    print('Server:', ', '.join(str(s.getsockname()) for s in server.sockets), flush=True)
+    try:
+        async with server:
+            await server.serve_forever()
+    finally:
+        await session.close()
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--bind', default='127.0.0.1')
+    parser.add_argument('--port', type=int, default=38765)
+    parser.add_argument('--password', default='')
+    parser.add_argument('--save',help='Optional path to separate prototype progress JSON')
+    try:
+        asyncio.run(main(parser.parse_args()))
+    except KeyboardInterrupt:
+        pass
+    except CommandError as exc:
+        raise SystemExit(str(exc))
+
+
+

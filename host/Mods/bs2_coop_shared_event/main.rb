@@ -1,0 +1,159 @@
+# encoding: UTF-8
+# Candidate shared-progress adapter. Only explicitly verified self-switches.
+# This replaces the original one-switch adapter in a later tested deployment.
+module BS2Progress
+  ROOT=File.expand_path(File.dirname(__FILE__))
+  IPC=File.join(File.dirname(ROOT),'bs2_coop_probe')
+  RULES={'s.107'=>[:switch,107],'ss.29.24.D'=>[29,24,'D'],'ss.37.8.D'=>[37,8,'D'],'ss.37.31.D'=>[37,31,'D'],'ss.37.32.D'=>[37,32,'D'],'ss.37.33.D'=>[37,33,'D'],'ss.37.34.D'=>[37,34,'D'],'ss.37.35.D'=>[37,35,'D'],'ss.37.36.D'=>[37,36,'D'],'ss.37.38.D'=>[37,38,'D'],'ss.37.39.D'=>[37,39,'D'],'ss.37.40.D'=>[37,40,'D'],'ss.37.42.D'=>[37,42,'D'],'ss.37.43.D'=>[37,43,'D'],'ss.37.44.D'=>[37,44,'D'],'ss.37.45.D'=>[37,45,'D'],'ss.37.46.D'=>[37,46,'D'],'ss.37.48.D'=>[37,48,'D'],'ss.37.49.D'=>[37,49,'D'],'ss.37.50.D'=>[37,50,'D'],'ss.37.51.D'=>[37,51,'D'],'ss.37.52.D'=>[37,52,'D'],'ss.47.7.D'=>[47,7,'D'],'ss.51.13.D'=>[51,13,'D'],'ss.51.14.D'=>[51,14,'D'],'ss.51.15.D'=>[51,15,'D'],'ss.51.16.D'=>[51,16,'D'],'ss.53.15.D'=>[53,15,'D'],'ss.53.16.D'=>[53,16,'D'],'ss.53.17.D'=>[53,17,'D'],'ss.53.19.D'=>[53,19,'D'],'ss.53.20.D'=>[53,20,'D'],'ss.53.21.D'=>[53,21,'D'],'ss.29.19.A'=>[29,19,'A'],'ss.37.55.A'=>[37,55,'A'],'ss.37.56.A'=>[37,56,'A'],'ss.37.58.A'=>[37,58,'A'],'ss.37.59.A'=>[37,59,'A'],'ss.37.60.A'=>[37,60,'A'],'ss.37.61.A'=>[37,61,'A'],'ss.37.62.A'=>[37,62,'A'],'ss.37.63.A'=>[37,63,'A'],'ss.37.64.A'=>[37,64,'A'],'ss.37.65.A'=>[37,65,'A'],'ss.37.66.A'=>[37,66,'A'],'ss.37.67.A'=>[37,67,'A'],'ss.37.69.A'=>[37,69,'A'],'ss.37.70.A'=>[37,70,'A'],'ss.37.72.A'=>[37,72,'A'],'ss.37.73.A'=>[37,73,'A'],'ss.37.74.A'=>[37,74,'A'],'ss.47.12.A'=>[47,12,'A'],'ss.47.13.A'=>[47,13,'A'],'ss.47.14.A'=>[47,14,'A'],'ss.47.15.A'=>[47,15,'A'],'ss.47.16.A'=>[47,16,'A'],'ss.51.61.A'=>[51,61,'A'],'ss.51.62.A'=>[51,62,'A'],'ss.51.63.A'=>[51,63,'A'],'ss.51.64.A'=>[51,64,'A'],'ss.51.65.A'=>[51,65,'A'],'ss.52.27.A'=>[52,27,'A'],'ss.53.22.A'=>[53,22,'A'],'ss.53.23.A'=>[53,23,'A'],'ss.53.24.A'=>[53,24,'A'],'ss.53.25.A'=>[53,25,'A'],'ss.53.26.A'=>[53,26,'A'],'ss.53.27.A'=>[53,27,'A'],'ss.53.28.A'=>[53,28,'A'],'ss.53.29.A'=>[53,29,'A'],'ss.53.57.A'=>[53,57,'A'],'ss.53.59.A'=>[53,59,'A'],'ss.53.60.A'=>[53,60,'A']}
+  @enabled=false
+  @pending=nil
+  @disabled=false
+  @seq=0
+  def self.log(*v)
+    File.open(File.join(ROOT,'progress.log'),'ab'){|f|f.puts(v.join(' '))}
+  rescue StandardError
+    nil
+  end
+  def self.read_state
+    p=File.join(IPC,'progress.tsv')
+    return nil if Time.now-File.mtime(p)>2
+    raw=File.open(p,'rb'){|f|f.read(262145)}
+    return nil unless raw && raw.bytesize<=262144 && raw[-1,1]=="\n"
+    rows=raw.split("\n")
+    h=rows.shift.to_s.split("\t")
+    return nil unless h.length==4 && h[0]=='BS2PROGRESS1' && h[1]=='online' &&
+      ['1','2'].include?(h[2]) && h[3]=~/\A[0-9]{1,16}\z/
+    values={}
+    rows.each do |line|
+      a=line.split("\t")
+      next unless a.length==3 && a[0]=='F' && RULES.has_key?(a[1])
+      return nil unless ['0','1'].include?(a[2]) && !values.has_key?(a[1])
+      values[a[1]]=(a[2]=='1')
+    end
+    {:role=>h[2].to_i,:revision=>h[3].to_i,:values=>values}
+  rescue IOError,SystemCallError
+    nil
+  end
+  def self.safe_map?
+    $game_map && $game_player && $game_message && $game_self_switches && $game_switches &&
+      !$game_map.interpreter.running? && !$game_message.busy? && !$game_player.transfer?
+  end
+  def self.rule_applies?(parts)
+    parts[0]==:switch || parts[0]==$game_map.map_id
+  end
+  def self.local_value(parts)
+    parts[0]==:switch ? !!$game_switches[parts[1]] : !!$game_self_switches[parts]
+  end
+  def self.set_local(parts,value)
+    if parts[0]==:switch
+      $game_switches[parts[1]]=value
+    else
+      $game_self_switches[parts]=value
+    end
+    $game_map.need_refresh=true
+  end
+  def self.saving_blocked?; @enabled; end
+  def self.enable
+    data=read_state
+    if data && data[:role]==2 && !@enabled
+      @enabled=true
+      log('GUEST_PROGRESS_ENABLED')
+    end
+  end
+  def self.check_receipt
+    return true unless @pending
+    req,t0=@pending
+    begin
+      p=File.join(IPC,'progress-receipt.tsv')
+      a=File.open(p,'rb'){|f|f.read(1024)}.split("\t")
+      if a[0]==req
+        log('PATCH_RECEIPT',a[1])
+        @pending=nil
+        return false
+      end
+    rescue IOError,SystemCallError
+      nil
+    end
+    if Time.now-t0>5
+      @disabled=true
+      log('DISABLED receipt timeout')
+    end
+    false
+  end
+  def self.publish(revision,rows)
+    return if rows.empty?
+    @seq+=1
+    req='w'+Time.now.to_i.to_s+@seq.to_s
+    p=File.join(IPC,'progress-patch.tsv')
+    tmp=p+'.tmp'
+    File.open(tmp,'wb') do |f|
+      f.puts([req,revision].join("\t"))
+      rows.first(16).each{|k,v|f.puts([k,v ? 1 : 0].join("\t"))}
+    end
+    # Destination is this adapter's own transient command file only.
+    File.delete(p) if File.exist?(p)
+    File.rename(tmp,p)
+    @pending=[req,Time.now]
+    log('PATCH_SENT',req,revision,rows.length)
+  end
+  def self.update
+    return if @disabled || !safe_map?
+    data=read_state
+    return unless data
+    values=data[:values]
+    if data[:role]==1
+      return unless check_receipt
+      rows=[]
+      RULES.each do |key,parts|
+        next unless rule_applies?(parts)
+        val=local_value(parts)
+        rows << [key,val] if values[key]!=val
+      end
+      publish(data[:revision],rows)
+    elsif @enabled
+      RULES.each do |key,parts|
+        next unless values.has_key?(key) && rule_applies?(parts)
+        val=values[key]
+        next if local_value(parts)==val
+        set_local(parts,val)
+        log('GUEST_APPLIED',key,val,data[:revision])
+      end
+    end
+  rescue StandardError=>e
+    @disabled=true
+    log('DISABLED',e.class,e.message)
+  end
+end
+if defined?(Scene_Map) && Scene_Map.method_defined?(:update)
+  class Scene_Map
+    alias_method :bs2_progress_orig_update,:update
+    def update(*args,&block)
+      result=bs2_progress_orig_update(*args,&block)
+      t=(@bs2_progress_ticks||0)+1
+      @bs2_progress_ticks=t
+      BS2Progress.enable if Input.trigger?(:F9)
+      BS2Progress.update if t%6==1
+      result
+    end
+  end
+end
+if defined?(DataManager)
+  singleton=class << DataManager;self;end
+  [:save_game,:save_game_without_rescue].each do |method|
+    original=('bs2_progress_orig_'+method.to_s).to_sym
+    if DataManager.respond_to?(method)
+      singleton.class_eval do
+        alias_method original,method
+        define_method(method) do |*args,&block|
+          if BS2Progress.saving_blocked?
+            BS2Progress.log('SAVE_BLOCKED progress test')
+            false
+          else
+            send(original,*args,&block)
+          end
+        end
+      end
+    end
+  end
+end
+BS2Progress.log('HOOK installed')

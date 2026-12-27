@@ -1,0 +1,124 @@
+"""Separate host/guest launchers for an explicitly trusted private network.
+
+No firewall changes, discovery, external relay or public bind. Password is
+entered locally, not put on the command line. Each player owns a game copy.
+"""
+import argparse,asyncio,getpass,hashlib,ipaddress,os,subprocess
+from pathlib import Path
+from bridge import run_bridge,write_atomic
+from checkpoint_repo import CheckpointRepository
+from story_event_rules import ALL_EVENT_RULES
+from story_progress_rules import STORY_RULES
+from process_guard import guard_game
+from protocol import MAX_FRAME
+from server import Session
+BUILD_TAG=b'BS2-coop-v0.23-alpha'
+EXPECTED_ORIGINAL='7300a583afbf5227b634575de83abfb4c11d6e0105c6581755a4ea919c9d633b'
+EXPECTED_PATCHED='cd567d0adf19f2bc90f69ee322ab9ed4a6b6e96dd323b215e7e0fcd8432d2182'
+PRIVATE_NETS=tuple(ipaddress.ip_network(v) for v in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','100.64.0.0/10','fc00::/7'))
+def trusted_address(value):
+    addr=ipaddress.ip_address(value)
+    if addr.is_loopback or any(addr.version==v.version and addr in v for v in PRIVATE_NETS):return addr
+    raise ValueError('only loopback or explicit private/VPN network addresses are permitted')
+def digest_file(path):
+    h=hashlib.sha256()
+    with Path(path).open('rb') as f:
+        while chunk:=f.read(262144):h.update(chunk)
+    return h.hexdigest()
+def game_fingerprint(folder):
+    folder=Path(folder)
+    patched=folder/'Game.rgss3a'
+    if not patched.is_file() or digest_file(patched)!=EXPECTED_PATCHED:
+        raise ValueError('unsupported patched game archive; use the tested build and loader order')
+    backup=folder/'Game.rgss3a.original.bak'
+    if backup.exists() and digest_file(backup)!=EXPECTED_ORIGINAL:
+        raise ValueError('original archive backup does not match supported build')
+    return hashlib.sha256(BUILD_TAG+b':'+EXPECTED_PATCHED.encode('ascii')).hexdigest()
+def prepare(folder,work,role):
+    folder=Path(folder).resolve();work=Path(work).resolve()
+    if not (folder/'Game.exe').is_file():raise ValueError('Game.exe missing')
+    required=['bs2_coop_probe','bs2_coop_event_interaction','bs2_coop_shared_event','bs2_coop_avatar','bs2_coop_map','bs2_coop_guest_inventory','bs2_coop_dialogue','bs2_coop_guest_character']
+    required+=['bs2_coop_host_attack','bs2_coop_guest_slot','bs2_coop_checkpoint'] if role=='host' else ['bs2_coop_native_preview','bs2_coop_follow_host']
+    for name in required:
+        if not (folder/'Mods'/name/'main.rb').is_file():raise ValueError('required '+role+' mod missing: '+name)
+    fingerprint=game_fingerprint(folder)
+    ipc=folder/'Mods'/'bs2_coop_probe'
+    # Clear only our own transient files, not saves or game assets.
+    for name in ('position.tsv','avatar.tsv','event-report.tsv','event-command.tsv','guest-bag-offer.tsv','guest-bag-update.tsv','dialogue-out.tsv','dialogue-cursor.tsv','guest-character-offer.tsv','guest-character-update.tsv','guest-equip-command.tsv'):
+        write_atomic(ipc/name,'')
+    profile=work/'profile';temp=work/'temp'
+    appdata=profile/'AppData'/'Roaming';local=profile/'AppData'/'Local'
+    for p in (temp,profile,appdata,local):p.mkdir(parents=True,exist_ok=True)
+    env=os.environ.copy()
+    env.update(TEMP=str(temp),TMP=str(temp),USERPROFILE=str(profile),APPDATA=str(appdata),LOCALAPPDATA=str(local))
+    return folder,work,ipc,env,fingerprint
+async def host(args,password):
+    addr=trusted_address(args.address)
+    folder,work,ipc,env,build=prepare(args.game,args.work,'host')
+    repo=CheckpointRepository(work/'checkpoints',STORY_RULES)
+    s=Session(password,progress_rules=STORY_RULES,event_rules=ALL_EVENT_RULES,build_id=build)
+    env['BS2_COOP_CHECKPOINT_DIR']=str(repo.root)
+    if args.resume_checkpoint:
+        checkpoint=repo.seed(s.progress,args.resume_checkpoint)
+        if checkpoint.get('guest_bag') is not None:s.guest_bag.seed(checkpoint['guest_bag'])
+        if checkpoint.get('guest_character') is not None:s.guest_character.seed(checkpoint['guest_character'])
+        env['BS2_COOP_RESUME_GENERATION']=args.resume_checkpoint
+    listener=await asyncio.start_server(s.handle,'127.0.0.1',args.port,limit=MAX_FRAME)
+    port=listener.sockets[0].getsockname()[1]
+    lan=None;task=None
+    try:
+        # Reserve host slot locally before exposing the private-network listener.
+        ready=asyncio.Event()
+        task=asyncio.create_task(run_bridge('127.0.0.1',port,args.name,ipc,password=password,ready=ready,progress_enabled=True,event_enabled=True,checkpoint_repo=repo,build_id=build,resume_token_file=work/'host-token.txt',bag_enabled=True,dialogue_enabled=True,character_enabled=True))
+        await asyncio.wait_for(ready.wait(),5)
+        if str(addr)!='127.0.0.1':
+            lan=await asyncio.start_server(s.handle,str(addr),port,limit=MAX_FRAME)
+        print(f'Host ready: {addr}:{port}. Use only trusted LAN/VPN; do not port-forward.',flush=True)
+        proc=subprocess.Popen([str(folder/'Game.exe')],cwd=folder,env=env)
+        await guard_game(proc,task)
+    finally:
+        if task and not task.done():task.cancel();await asyncio.gather(task,return_exceptions=True)
+        if lan:lan.close();await lan.wait_closed()
+        listener.close();await listener.wait_closed();await s.close()
+async def guest(args,password):
+    addr=trusted_address(args.address)
+    folder,work,ipc,env,build=prepare(args.game,args.work,'guest')
+    token_file=work/'guest-token.txt'
+    resume=None
+    if args.reconnect:
+        resume=token_file.read_text(encoding='ascii').strip()
+        if not 16<=len(resume)<=128:raise ValueError('invalid local reconnect token')
+    ready=asyncio.Event()
+    task=asyncio.create_task(run_bridge(str(addr),args.port,args.name,ipc,password=password,resume=resume,ready=ready,progress_enabled=True,event_enabled=True,build_id=build,resume_token_file=token_file,bag_enabled=True,dialogue_enabled=True,character_enabled=True))
+    try:
+        # If connection fails immediately, don't start an offline game window.
+        waiter=asyncio.create_task(ready.wait())
+        done,_=await asyncio.wait((task,waiter),timeout=7,return_when=asyncio.FIRST_COMPLETED)
+        if task in done:task.result()
+        if not ready.is_set():raise ValueError('connection did not become ready')
+        proc=subprocess.Popen([str(folder/'Game.exe')],cwd=folder,env=env)
+        await guard_game(proc,task)
+    finally:
+        if 'waiter' in locals() and not waiter.done():waiter.cancel();await asyncio.gather(waiter,return_exceptions=True)
+        if not task.done():task.cancel();await asyncio.gather(task,return_exceptions=True)
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('role',choices=('host','guest'))
+    p.add_argument('--game',required=True,type=Path)
+    p.add_argument('--work',required=True,type=Path)
+    p.add_argument('--address',default='127.0.0.1')
+    p.add_argument('--port',type=int,default=38765)
+    p.add_argument('--name',default='Player')
+    p.add_argument('--trusted-private-network',action='store_true',help='Confirm an existing trusted private LAN/VPN; never exposes public IP')
+    p.add_argument('--resume-checkpoint')
+    p.add_argument('--reconnect',action='store_true')
+    a=p.parse_args()
+    addr=trusted_address(a.address)
+    if not 1<=a.port<=65535:p.error('port must be 1..65535')
+    if not addr.is_loopback and not a.trusted_private_network:p.error('explicit trusted private network confirmation required')
+    if a.role=='guest' and a.resume_checkpoint:p.error('only host resumes a checkpoint')
+    if a.role=='host' and a.reconnect:p.error('host starts a new session')
+    password=getpass.getpass('Session password (same on both computers): ')
+    if not addr.is_loopback and len(password)<12:p.error('private network password must be at least 12 characters')
+    asyncio.run((host if a.role=='host' else guest)(a,password))
+if __name__=='__main__':main()

@@ -1,0 +1,49 @@
+"""Versioned JSON-lines transport for the BS2 co-op prototype."""
+import asyncio
+import json
+
+VERSION = 2
+SMALL_FRAME = 4096
+MAX_FRAME = 65536
+LARGE_TYPES = frozenset(('guest_bag_offer','guest_bag_update','guest_bag_status'))
+
+class ProtocolError(ValueError):
+    pass
+
+async def receive(reader):
+    try:
+        raw = await reader.readline()
+    except (ValueError, asyncio.LimitOverrunError) as exc:
+        raise ProtocolError('frame too large') from exc
+    if not raw:
+        return None
+    if len(raw) > MAX_FRAME or not raw.endswith(b'\n'):
+        raise ProtocolError('invalid frame size')
+    try:
+        value = json.loads(raw.decode('utf-8'))
+    except (ValueError, UnicodeError, RecursionError) as exc:
+        raise ProtocolError('invalid JSON') from exc
+    if not isinstance(value, dict) or not isinstance(value.get('type'), str):
+        raise ProtocolError('message must be an object with a type')
+    if len(raw)>SMALL_FRAME and value['type'] not in LARGE_TYPES:
+        raise ProtocolError('only inventory frames may exceed ordinary limit')
+    return value
+
+async def send(writer, value):
+    raw = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8') + b'\n'
+    limit=MAX_FRAME if value.get('type') in LARGE_TYPES else SMALL_FRAME
+    if len(raw)>limit:
+        raise ProtocolError('outgoing frame too large')
+    writer.write(raw)
+    await asyncio.wait_for(writer.drain(), 3)
+
+def integer(value, lo, hi):
+    return type(value) is int and lo <= value <= hi
+
+def position(msg):
+    fields = {'map_id': (1, 999999), 'x': (0, 99999), 'y': (0, 99999), 'seq': (0, 2**53-1)}
+    if any(not integer(msg.get(k), *bounds) for k, bounds in fields.items()):
+        raise ProtocolError('invalid position or sequence')
+    if not integer(msg.get('direction'), 2, 8) or msg['direction'] not in (2, 4, 6, 8):
+        raise ProtocolError('invalid direction')
+    return {k: msg[k] for k in (*fields, 'direction')}
