@@ -21,7 +21,7 @@
 2. Введи или вставь путь к папке игры.
 3. Выбери `1` для установки/обновления или `2` для запуска уже установленного мода.
 4. Подтверди, что игра закрыта. Если выбрал установку, после неё можно сразу запустить игру.
-5. Введи частный IP хоста, имя и одинаковый пароль сессии. Папку данных можно оставить автоматической (просто нажми Enter).
+5. Введи частный IP хоста, имя и одинаковый пароль сессии. Пароль виден при вводе — не показывай его посторонним. Папку данных можно оставить автоматической (просто нажми Enter).
 
 Хост запускается первым. Гость подключается после него. Если нужна подробная ручная установка или проверка загрузчика, открой дополнительные шаги ниже.
 
@@ -102,7 +102,7 @@ Double-click `Start-Coop.cmd` in the extracted mod folder. It asks a few simple 
 2. Enter or paste your game folder path.
 3. Choose `1` to install/update or `2` to start an installed mod.
 4. Confirm the game is closed. After installation, you can start immediately.
-5. Enter the private host IP, player name, and matching session password. Leave the work folder blank for the automatic location.
+5. Enter the private host IP, player name, and matching session password. The password is visible as you type; keep it private. Leave the work folder blank for the automatic location.
 
 The host starts first; the guest joins afterwards. If you need a manual install or loader-order check, expand the advanced steps below.
 

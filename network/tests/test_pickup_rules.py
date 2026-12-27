@@ -1,7 +1,7 @@
 import unittest
 from pickup_rules import PICKUP_EVENTS,PICKUP_REWARDS
 from story_event_rules import ALL_EVENT_RULES
-from story_progress_rules import STORY_RULES
+from story_progress_rules import STORY_RULES,LEGACY_STORY_RULES,PICKUP_STORY_RULES
 from world_progress_store import ProgressStore,MAX_PATCH
 class PickupRuleTests(unittest.TestCase):
     def test_only_reviewed_one_time_pickups_are_shared(self):
@@ -25,7 +25,7 @@ class PickupRuleTests(unittest.TestCase):
         from pathlib import Path
         from checkpoint_repo import CheckpointRepository,CheckpointError
         keys={f'ss.{m}.{e}.A' for m,e in PICKUP_EVENTS}
-        legacy={k:v for k,v in STORY_RULES.items() if k not in keys}
+        legacy=LEGACY_STORY_RULES
         with tempfile.TemporaryDirectory() as d:
             repo=CheckpointRepository(Path(d),legacy);gen='coop-20261227151533-12345678'
             repo.path(gen,'.rvdata2').write_bytes(b'old engine snapshot')

@@ -1,6 +1,6 @@
 # Black Souls II Co-op
 
-**v0.23.2-alpha** · [Русский](#русский) · [English](#english)
+**v0.24-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
 
@@ -34,7 +34,7 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Насколько мод готов?
 
-Уже пройдено 94 автоматических теста. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать квесты и проверить полное прохождение. Пока используй тестовые сохранения и не открывай игровой порт в Интернет.
+Уже пройдено 97 автоматических тестов. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать квесты и проверить полное прохождение. Пока используй тестовые сохранения и не открывай игровой порт в Интернет.
 
 [Что нового в версиях](CHANGELOG.md#русский) · [Технические детали](TECHNICAL.md#русский)
 
@@ -72,6 +72,6 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### How ready is it?
 
-94 automated tests have passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. For now, use disposable saves and do not expose the game port to the Internet.
+97 automated tests have passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. For now, use disposable saves and do not expose the game port to the Internet.
 
 [Version history](CHANGELOG.md#english) · [Technical details](TECHNICAL.md#english)

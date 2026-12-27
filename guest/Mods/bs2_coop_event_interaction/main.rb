@@ -7,7 +7,8 @@ module BS2CoopEventInteraction
   DIALOGUES=[[1,9],[1,11],[1,12],[1,13],[1,14],[1,15],[1,30],[29,11],[29,23],[37,75],[47,20],[51,4],[51,5],[51,57],[51,70],[51,71],[51,72],[51,74],[51,75],[51,79],[51,95],[52,31],[52,32],[52,33],[52,34],[52,36],[52,48],[52,49],[53,2],[53,34],[53,41],[53,42],[53,43],[53,44],[53,46],[53,47],[53,48],[53,49],[53,50],[53,52],[53,53],[53,54],[53,55],[53,56],[54,5],[55,5],[101,17],[101,19],[101,20],[101,31]]
   TOUCHES=[[51,93],[51,94]]
   PICKUPS={[29,19]=>[[127,101,1],[126,9,1],[126,27,9],[126,28,9],[126,29,1]],[37,55]=>[[128,47,1],[128,26,1],[127,156,1]],[37,56]=>[[126,11,1]],[37,58]=>[[126,26,1]],[37,59]=>[[126,18,1]],[37,60]=>[[126,39,1]],[37,61]=>[[126,49,1]],[37,62]=>[[126,3,3]],[37,63]=>[[126,47,1]],[37,64]=>[[126,26,1]],[37,65]=>[[126,19,1]],[37,66]=>[[126,11,1]],[37,67]=>[[126,40,1]],[37,69]=>[[128,40,1]],[37,70]=>[[126,40,1]],[37,72]=>[[126,11,1]],[37,73]=>[[126,5,1]],[37,74]=>[[126,23,1]],[47,12]=>[[126,11,1]],[47,13]=>[[126,42,1]],[47,14]=>[[126,31,1]],[47,15]=>[[126,13,1]],[47,16]=>[[126,32,1]],[51,61]=>[[126,3,1]],[51,62]=>[[126,32,1]],[51,63]=>[[126,30,1]],[51,64]=>[[126,30,1]],[51,65]=>[[126,9,1]],[52,27]=>[[126,3,1]],[53,22]=>[[126,32,1]],[53,23]=>[[126,9,1]],[53,24]=>[[126,53,1],[126,56,1]],[53,25]=>[[126,5,1]],[53,26]=>[[126,18,5]],[53,27]=>[[126,37,1]],[53,28]=>[[126,11,1]],[53,29]=>[[126,3,1]],[53,57]=>[[126,15,1]],[53,59]=>[[126,46,1]],[53,60]=>[[128,43,1]]}
-  ALL_KEYS=(RULES.keys+DIALOGUES+TOUCHES+PICKUPS.keys).uniq
+  QUEST_PAGES={[1,6]=>[[1,[250,101,401,123,0],[[123,['A',0]]]],[1,[250,101,401,123,0],[[123,['B',0]]]]],[101,5]=>[[0,[101,401,401,401,101,401,401,401,101,401,401,401,101,401,401,121,0],[[121,[51,51,0]]]]],[101,9]=>[[0,[101,401,401,101,401,401,401,401,101,401,401,401,121,0],[[121,[174,174,0]]]],[0,[101,401,401,401,101,401,401,401,101,401,401,101,401,401,401,123,0],[[123,['A',0]]]]],[101,15]=>[[0,[101,401,401,401,101,401,401,102,402,101,401,401,0,402,101,401,401,0,404,101,401,401,401,401,221,121,121,121,222,0],[[121,[501,501,1]],[121,[502,502,0]],[121,[174,174,0]]]]]}
+  ALL_KEYS=(RULES.keys+DIALOGUES+TOUCHES+PICKUPS.keys+QUEST_PAGES.keys).uniq
   @pending=nil;@last_intent=nil;@counter=0
   @wait_battle_until=nil;@story_until=nil;@request_baseline=0
   def self.log(*v)
@@ -97,6 +98,13 @@ module BS2CoopEventInteraction
     log('SHARED_PICKUP_REWARD',map,id,code,item_id,count)
     true
   end
+  def self.quest_page?(list,map,id,trigger)
+    pages=QUEST_PAGES[[map,id]]
+    return false unless pages && list
+    codes=list.map{|c|c.code}
+    flags=list.select{|c|[121,123].include?(c.code)}.map{|c|[c.code,c.parameters]}
+    pages.any?{|t,expected,expected_flags|t==trigger && codes==expected && flags==expected_flags}
+  end
   def self.event_kind(e,map,id)
     return nil unless e && !e.instance_variable_get(:@erased) && e.instance_variable_get(:@page)
     list=e.instance_variable_get(:@list)
@@ -110,6 +118,7 @@ module BS2CoopEventInteraction
     if trigger==0 && !$game_self_switches[[map,id,'A']] && pickup_list?(list,map,id)
       return :pickup
     end
+    return :quest if quest_page?(list,map,id,trigger)
     codes=list.map{|c|c.code}
     if DIALOGUES.include?([map,id]) && trigger==0 && codes.include?(101) &&
       codes.all?{|v|[0,101,401,108,408,102,402,403,404].include?(v)}
@@ -198,6 +207,10 @@ module BS2CoopEventInteraction
     # different local story flags, so a host-published target takes priority.
     remote=data && data[:targets].any?{|v|v[0]==m && v[1]==id}
     local=event_kind(event,m,id)
+    if QUEST_PAGES.has_key?([m,id]) && !remote && !local
+      log('GUEST_QUEST_HOST_ONLY',m,id)
+      return true
+    end
     return false unless remote || local
     reviewed=true
     request(id)

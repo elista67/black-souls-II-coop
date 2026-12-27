@@ -4,7 +4,8 @@
 module BS2Progress
   ROOT=File.expand_path(File.dirname(__FILE__))
   IPC=File.join(File.dirname(ROOT),'bs2_coop_probe')
-  RULES={'s.107'=>[:switch,107],'ss.29.24.D'=>[29,24,'D'],'ss.37.8.D'=>[37,8,'D'],'ss.37.31.D'=>[37,31,'D'],'ss.37.32.D'=>[37,32,'D'],'ss.37.33.D'=>[37,33,'D'],'ss.37.34.D'=>[37,34,'D'],'ss.37.35.D'=>[37,35,'D'],'ss.37.36.D'=>[37,36,'D'],'ss.37.38.D'=>[37,38,'D'],'ss.37.39.D'=>[37,39,'D'],'ss.37.40.D'=>[37,40,'D'],'ss.37.42.D'=>[37,42,'D'],'ss.37.43.D'=>[37,43,'D'],'ss.37.44.D'=>[37,44,'D'],'ss.37.45.D'=>[37,45,'D'],'ss.37.46.D'=>[37,46,'D'],'ss.37.48.D'=>[37,48,'D'],'ss.37.49.D'=>[37,49,'D'],'ss.37.50.D'=>[37,50,'D'],'ss.37.51.D'=>[37,51,'D'],'ss.37.52.D'=>[37,52,'D'],'ss.47.7.D'=>[47,7,'D'],'ss.51.13.D'=>[51,13,'D'],'ss.51.14.D'=>[51,14,'D'],'ss.51.15.D'=>[51,15,'D'],'ss.51.16.D'=>[51,16,'D'],'ss.53.15.D'=>[53,15,'D'],'ss.53.16.D'=>[53,16,'D'],'ss.53.17.D'=>[53,17,'D'],'ss.53.19.D'=>[53,19,'D'],'ss.53.20.D'=>[53,20,'D'],'ss.53.21.D'=>[53,21,'D'],'ss.29.19.A'=>[29,19,'A'],'ss.37.55.A'=>[37,55,'A'],'ss.37.56.A'=>[37,56,'A'],'ss.37.58.A'=>[37,58,'A'],'ss.37.59.A'=>[37,59,'A'],'ss.37.60.A'=>[37,60,'A'],'ss.37.61.A'=>[37,61,'A'],'ss.37.62.A'=>[37,62,'A'],'ss.37.63.A'=>[37,63,'A'],'ss.37.64.A'=>[37,64,'A'],'ss.37.65.A'=>[37,65,'A'],'ss.37.66.A'=>[37,66,'A'],'ss.37.67.A'=>[37,67,'A'],'ss.37.69.A'=>[37,69,'A'],'ss.37.70.A'=>[37,70,'A'],'ss.37.72.A'=>[37,72,'A'],'ss.37.73.A'=>[37,73,'A'],'ss.37.74.A'=>[37,74,'A'],'ss.47.12.A'=>[47,12,'A'],'ss.47.13.A'=>[47,13,'A'],'ss.47.14.A'=>[47,14,'A'],'ss.47.15.A'=>[47,15,'A'],'ss.47.16.A'=>[47,16,'A'],'ss.51.61.A'=>[51,61,'A'],'ss.51.62.A'=>[51,62,'A'],'ss.51.63.A'=>[51,63,'A'],'ss.51.64.A'=>[51,64,'A'],'ss.51.65.A'=>[51,65,'A'],'ss.52.27.A'=>[52,27,'A'],'ss.53.22.A'=>[53,22,'A'],'ss.53.23.A'=>[53,23,'A'],'ss.53.24.A'=>[53,24,'A'],'ss.53.25.A'=>[53,25,'A'],'ss.53.26.A'=>[53,26,'A'],'ss.53.27.A'=>[53,27,'A'],'ss.53.28.A'=>[53,28,'A'],'ss.53.29.A'=>[53,29,'A'],'ss.53.57.A'=>[53,57,'A'],'ss.53.59.A'=>[53,59,'A'],'ss.53.60.A'=>[53,60,'A']}
+  RULES={'s.107'=>[:switch,107],'ss.29.24.D'=>[29,24,'D'],'ss.37.8.D'=>[37,8,'D'],'ss.37.31.D'=>[37,31,'D'],'ss.37.32.D'=>[37,32,'D'],'ss.37.33.D'=>[37,33,'D'],'ss.37.34.D'=>[37,34,'D'],'ss.37.35.D'=>[37,35,'D'],'ss.37.36.D'=>[37,36,'D'],'ss.37.38.D'=>[37,38,'D'],'ss.37.39.D'=>[37,39,'D'],'ss.37.40.D'=>[37,40,'D'],'ss.37.42.D'=>[37,42,'D'],'ss.37.43.D'=>[37,43,'D'],'ss.37.44.D'=>[37,44,'D'],'ss.37.45.D'=>[37,45,'D'],'ss.37.46.D'=>[37,46,'D'],'ss.37.48.D'=>[37,48,'D'],'ss.37.49.D'=>[37,49,'D'],'ss.37.50.D'=>[37,50,'D'],'ss.37.51.D'=>[37,51,'D'],'ss.37.52.D'=>[37,52,'D'],'ss.47.7.D'=>[47,7,'D'],'ss.51.13.D'=>[51,13,'D'],'ss.51.14.D'=>[51,14,'D'],'ss.51.15.D'=>[51,15,'D'],'ss.51.16.D'=>[51,16,'D'],'ss.53.15.D'=>[53,15,'D'],'ss.53.16.D'=>[53,16,'D'],'ss.53.17.D'=>[53,17,'D'],'ss.53.19.D'=>[53,19,'D'],'ss.53.20.D'=>[53,20,'D'],'ss.53.21.D'=>[53,21,'D'],'ss.29.19.A'=>[29,19,'A'],'ss.37.55.A'=>[37,55,'A'],'ss.37.56.A'=>[37,56,'A'],'ss.37.58.A'=>[37,58,'A'],'ss.37.59.A'=>[37,59,'A'],'ss.37.60.A'=>[37,60,'A'],'ss.37.61.A'=>[37,61,'A'],'ss.37.62.A'=>[37,62,'A'],'ss.37.63.A'=>[37,63,'A'],'ss.37.64.A'=>[37,64,'A'],'ss.37.65.A'=>[37,65,'A'],'ss.37.66.A'=>[37,66,'A'],'ss.37.67.A'=>[37,67,'A'],'ss.37.69.A'=>[37,69,'A'],'ss.37.70.A'=>[37,70,'A'],'ss.37.72.A'=>[37,72,'A'],'ss.37.73.A'=>[37,73,'A'],'ss.37.74.A'=>[37,74,'A'],'ss.47.12.A'=>[47,12,'A'],'ss.47.13.A'=>[47,13,'A'],'ss.47.14.A'=>[47,14,'A'],'ss.47.15.A'=>[47,15,'A'],'ss.47.16.A'=>[47,16,'A'],'ss.51.61.A'=>[51,61,'A'],'ss.51.62.A'=>[51,62,'A'],'ss.51.63.A'=>[51,63,'A'],'ss.51.64.A'=>[51,64,'A'],'ss.51.65.A'=>[51,65,'A'],'ss.52.27.A'=>[52,27,'A'],'ss.53.22.A'=>[53,22,'A'],'ss.53.23.A'=>[53,23,'A'],'ss.53.24.A'=>[53,24,'A'],'ss.53.25.A'=>[53,25,'A'],'ss.53.26.A'=>[53,26,'A'],'ss.53.27.A'=>[53,27,'A'],'ss.53.28.A'=>[53,28,'A'],'ss.53.29.A'=>[53,29,'A'],'ss.53.57.A'=>[53,57,'A'],'ss.53.59.A'=>[53,59,'A'],'ss.53.60.A'=>[53,60,'A'],'s.27'=>[:switch,27],'s.51'=>[:switch,51],'s.174'=>[:switch,174],'ss.1.6.A'=>[1,6,'A'],'ss.1.6.B'=>[1,6,'B'],'ss.101.9.A'=>[101,9,'A'],'v.11'=>[:variable,11]}
+  QUEST_KEYS=['s.27','s.51','s.174','ss.1.6.A','ss.1.6.B','ss.101.9.A','v.11']
   @enabled=false
   @pending=nil
   @disabled=false
@@ -26,27 +27,40 @@ module BS2Progress
     values={}
     rows.each do |line|
       a=line.split("\t")
-      next unless a.length==3 && a[0]=='F' && RULES.has_key?(a[1])
-      return nil unless ['0','1'].include?(a[2]) && !values.has_key?(a[1])
-      values[a[1]]=(a[2]=='1')
+      next unless a.length==3 && RULES.has_key?(a[1])
+      return nil if values.has_key?(a[1])
+      if RULES[a[1]][0]==:variable
+        return nil unless a[0]=='V' && a[2]=~/\A-?[0-9]{1,10}\z/ && valid_value?(RULES[a[1]],a[2].to_i)
+        values[a[1]]=a[2].to_i
+      else
+        return nil unless a[0]=='F' && ['0','1'].include?(a[2])
+        values[a[1]]=(a[2]=='1')
+      end
     end
     {:role=>h[2].to_i,:revision=>h[3].to_i,:values=>values}
   rescue IOError,SystemCallError
     nil
   end
   def self.safe_map?
-    $game_map && $game_player && $game_message && $game_self_switches && $game_switches &&
+    $game_map && $game_player && $game_message && $game_self_switches && $game_switches && $game_variables &&
       !$game_map.interpreter.running? && !$game_message.busy? && !$game_player.transfer?
   end
   def self.rule_applies?(parts)
-    parts[0]==:switch || parts[0]==$game_map.map_id
+    parts[0]==:switch || parts[0]==:variable || parts[0]==$game_map.map_id
+  end
+  def self.valid_value?(parts,value)
+    parts[0]==:variable ? (value.is_a?(Integer) && (-1000000000..1000000000).include?(value)) : (value==true || value==false)
   end
   def self.local_value(parts)
+    return $game_variables[parts[1]] if parts[0]==:variable
     parts[0]==:switch ? !!$game_switches[parts[1]] : !!$game_self_switches[parts]
   end
   def self.set_local(parts,value)
+    return unless valid_value?(parts,value)
     if parts[0]==:switch
       $game_switches[parts[1]]=value
+    elsif parts[0]==:variable
+      $game_variables[parts[1]]=value
     else
       $game_self_switches[parts]=value
     end
@@ -88,7 +102,7 @@ module BS2Progress
     tmp=p+'.tmp'
     File.open(tmp,'wb') do |f|
       f.puts([req,revision].join("\t"))
-      rows.first(16).each{|k,v|f.puts([k,v ? 1 : 0].join("\t"))}
+      rows.first(16).each{|k,v|f.puts([k,v.is_a?(Integer) ? v : (v ? 1 : 0)].join("\t"))}
     end
     # Destination is this adapter's own transient command file only.
     File.delete(p) if File.exist?(p)
@@ -107,6 +121,7 @@ module BS2Progress
       RULES.each do |key,parts|
         next unless rule_applies?(parts)
         val=local_value(parts)
+        next unless valid_value?(parts,val)
         rows << [key,val] if values[key]!=val
       end
       publish(data[:revision],rows)

@@ -4,6 +4,10 @@
 
 ## Русский
 
+### v0.24-alpha
+- Добавлена синхронизация числового сюжетного счётчика, новых флагов и 6 проверенных страниц сюжетных событий. Оба игровых движка прошли две последовательные ветки диалога NPC, старый кооп-сейв загружен, новый счётчик восстановлен из сохранения.
+- Пароль игровой сессии теперь виден при вводе в запускаторе и не сохраняется в файлах. Оба игрока должны обновиться до 0.24-alpha.
+
 ### v0.23.2-alpha
 - Запускатор повторяет вопрос при неправильном выборе роли, действия, подтверждения, IP, пути, имени, сохранения или пароля. Только явный отказ отменяет запуск. Исправление совместимо с сетевым протоколом v0.23.1-alpha.
 
@@ -21,6 +25,10 @@
 ---
 
 ## English
+
+### v0.24-alpha
+- Synchronize a numeric story counter, additional flags and six reviewed story event pages. Both game engines completed two successive NPC dialogue branches; a previous co-op save was loaded and the new counter survived saving and restoring.
+- The session password is now visible while typing in the launcher and is not stored in files. Both players must update to 0.24-alpha.
 
 ### v0.23.2-alpha
 - Launcher retries invalid role, action, confirmation, IP, path, name, checkpoint and password input instead of closing. Explicit decline still cancels. Compatible with the v0.23.1-alpha network protocol.

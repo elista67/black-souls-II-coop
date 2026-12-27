@@ -1,5 +1,5 @@
 """Friendly Windows setup and launch wizard; no password is stored by this UI."""
-import argparse,asyncio,getpass,re,sys,threading
+import argparse,asyncio,re,sys,threading
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from install_mods import install
@@ -79,7 +79,7 @@ def console():
         if not addr.is_loopback and len(value)<12:raise ValueError('Пароль минимум 12 символов / Password must contain at least 12 characters')
         return value
     while True:
-        try:password=password_value(getpass.getpass('Session password / Пароль сессии: '));break
+        try:password=password_value(input('Session password (visible) / Пароль сессии (видимый): '));break
         except ValueError as exc:print(str(exc)+' — попробуй ещё раз / try again.')
     plan=launch_plan(role,game,work,str(addr),name,password,trusted,checkpoint,reconnect)
     run_plan(plan,password)
@@ -100,7 +100,7 @@ def gui():
     fields=[('game','Папка игры / Game folder'),('work','Папка данных / Work folder'),('address','IP хоста / Host IP'),('name','Имя / Player name'),('password','Пароль / Password'),('checkpoint','Кооп-сейв / Checkpoint')]
     for row,(key,label) in enumerate(fields,2):
         ttk.Label(frame,text=label).grid(row=row,column=0,sticky='w',pady=5)
-        entry=ttk.Entry(frame,textvariable=v[key],show='*' if key=='password' else '');entry.grid(row=row,column=1,sticky='ew',padx=8)
+        entry=ttk.Entry(frame,textvariable=v[key],show='' );entry.grid(row=row,column=1,sticky='ew',padx=8)
         if key in ('game','work'):
             def choose(k=key):
                 path=filedialog.askdirectory(parent=root)

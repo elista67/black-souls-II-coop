@@ -24,8 +24,8 @@ class LauncherTests(unittest.TestCase):
     def test_console_reprompts_invalid_action_and_fields(self):
         with tempfile.TemporaryDirectory() as d:
             game=Path(d)/'game';game.mkdir();(game/'Game.exe').touch()
-            answers=['3','1',str(Path(d)/'missing'),str(game),'3','2','wrong','y','not-ip','127.0.0.1','x'*25,'Host',str(game),'','missing','']
-            with patch('builtins.input',side_effect=answers),patch('launcher.getpass.getpass',return_value='local-test'),patch('launcher.run_plan') as launch,patch('builtins.print') as output:
+            answers=['3','1',str(Path(d)/'missing'),str(game),'3','2','wrong','y','not-ip','127.0.0.1','x'*25,'Host',str(game),'','missing','','local-test']
+            with patch('builtins.input',side_effect=answers),patch('launcher.run_plan') as launch,patch('builtins.print') as output:
                 console()
             launch.assert_called_once();plan,password=launch.call_args.args
             self.assertEqual((plan.role,plan.game,plan.address,plan.name,password),('host',game,'127.0.0.1','Host','local-test'))
@@ -36,3 +36,12 @@ class LauncherTests(unittest.TestCase):
             with patch('builtins.input',side_effect=['2',str(game),'3','2','3','n']),patch('launcher.run_plan') as launch,patch('builtins.print'):
                 console()
             launch.assert_not_called()
+
+    def test_visible_password_reprompt(self):
+        with tempfile.TemporaryDirectory() as d:
+            game=Path(d);(game/'Game.exe').touch()
+            answers=['2',str(game),'2','y','192.168.1.5','y','Guest','','n','short','long-password']
+            with patch('builtins.input',side_effect=answers),patch('launcher.run_plan') as launch,patch('builtins.print'):
+                console()
+            plan,password=launch.call_args.args
+            self.assertEqual((plan.address,password),('192.168.1.5','long-password'))

@@ -49,6 +49,7 @@ module BS2CoopCheckpoint
     return nil if File.exist?(path) || File.exist?(meta)
     values={}
     BS2Progress::RULES.each{|k,parts| values[k]=BS2Progress.local_value(parts)}
+    return nil unless values.all?{|k,v|BS2Progress.valid_value?(BS2Progress::RULES[k],v)}
     data={:magic=>MAGIC,:guest_id=>id,:guest_definition=>definition,
       :contents=>DataManager.make_save_contents,:world=>values,:guest_bag=>bag,:guest_character=>character}
     tmp=path+'.tmp'
@@ -62,7 +63,7 @@ module BS2CoopCheckpoint
     # Metadata is published last; the bridge commits only complete generations.
     File.open(meta+'.tmp','wb') do |f|
       f.puts(['BS2CHECKPOINT1',gen,$game_map.map_id,$game_player.x,$game_player.y,id,state[:revision]].join("\t"))
-      values.keys.sort.each{|k|f.puts(['F',k,values[k] ? 1 : 0].join("\t"))}
+      values.keys.sort.each{|k|v=values[k];f.puts([v.is_a?(Integer) ? 'V' : 'F',k,v.is_a?(Integer) ? v : (v ? 1 : 0)].join("\t"))}
       if bag
         f.puts(['G',bag[:gold]].join("\t"))
         [:item,:weapon,:armor].each do |kind|
@@ -101,10 +102,11 @@ module BS2CoopCheckpoint
     return false if $data_actors[id] && !$data_actors[id].equal?(definition) && id!=BS2CoopGuestSlot.guest_id
     return false unless $data_classes[definition.class_id]
     values=data[:world]
-    return false unless values.is_a?(Hash) && values.values.all?{|v|v==true || v==false}
+    return false unless values.is_a?(Hash) && values.all?{|k,v|BS2Progress::RULES.has_key?(k) && BS2Progress.valid_value?(BS2Progress::RULES[k],v)}
     current=BS2Progress::RULES.keys.sort
-    legacy=current.reject{|k|k.end_with?('.A') && BS2CoopEventInteraction::PICKUPS.has_key?(BS2Progress::RULES[k][0,2])}
-    return false unless values.keys.sort==current || values.keys.sort==legacy
+    pickup_schema=current-BS2Progress::QUEST_KEYS
+    legacy=pickup_schema.reject{|k|k.end_with?('.A') && BS2CoopEventInteraction::PICKUPS.has_key?(BS2Progress::RULES[k][0,2])}
+    return false unless [current,pickup_schema,legacy].include?(values.keys.sort)
     $data_actors[id]=definition
     DataManager.extract_save_contents(data[:contents])
     actor=$game_actors[id]
@@ -112,7 +114,7 @@ module BS2CoopCheckpoint
     BS2CoopGuestSlot.instance_variable_set(:@guest_id,id)
     BS2CoopGuestSlot.instance_variable_set(:@ever_spawned,true)
     values.each{|k,v|raise 'world mismatch' unless BS2Progress.local_value(BS2Progress::RULES[k])==v}
-    log('CHECKPOINT_PICKUP_RULE_UPGRADE') if values.keys.sort!=current
+    log('CHECKPOINT_WORLD_RULE_UPGRADE') if values.keys.sort!=current
     if data[:guest_bag]
       raise 'guest inventory restore failed' unless defined?(BS2CoopGuestInventory) && BS2CoopGuestInventory.import_checkpoint(data[:guest_bag])
     end
