@@ -15,7 +15,7 @@
 - 40 проверенных одноразовых находок на карте: один игрок подбирает предмет, оба получают одинаковую награду, находка исчезает у обоих.
 - Отдельные кооперативные сохранения и переподключение. Проверена передача всех 1150 типов предметов, оружия и брони из базы установленной игры.
 
-**90 автоматических тестов ядра успешно пройдены.** Подключение с двух физических ПК, полное прохождение всех квестов и стабильность длинного прохождения пока не подтверждены. Не используй ценные обычные сохранения. У обоих игроков должна быть одинаковая версия мода: сетевой протокол v2 несовместим с предыдущими версиями.
+**92 автоматических теста ядра успешно пройдены.** Подключение с двух физических ПК, полное прохождение всех квестов и стабильность длинного прохождения пока не подтверждены. Не используй ценные обычные сохранения. У обоих игроков должна быть одинаковая версия мода: сетевой протокол v2 несовместим с предыдущими версиями.
 
 ### Установка (для опытных тестировщиков)
 1. Каждому игроку нужна своя законно приобретённая копия игры. Работай с **отдельной резервной копией**, а не оригиналом. В проект не входят файлы игры, сохранения, исполняемые файлы или сам загрузчик модов.
@@ -65,7 +65,7 @@ Unofficial experimental two-player cooperative mod for Black Souls II (Windows /
 - 40 reviewed one-time map pickups: one player interacts, both receive the fixed reward and the object is consumed.
 - Separate co-op checkpoints and reconnect support. Tested with all 1,150 item/weapon/armor IDs in the installed game.
 
-**90 automated tests passed for the core.** A separate physical-PC multiplayer session, complete story/quest coverage and long-campaign stability are not verified. Do not use a valuable ordinary save. Both players must use the same release; protocol v2 is incompatible with older versions.
+**92 automated tests passed for the core.** A separate physical-PC multiplayer session, complete story/quest coverage and long-campaign stability are not verified. Do not use a valuable ordinary save. Both players must use the same release; protocol v2 is incompatible with older versions.
 
 ### Installation (advanced testers only)
 1. Each player needs their own legitimately acquired game copy. Work on a **separate backup copy**, not the original. This project contains no game assets, saves, executable, or loader binary.

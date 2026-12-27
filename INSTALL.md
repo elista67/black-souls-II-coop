@@ -13,7 +13,20 @@
 
 Пока мод поддерживает только одну проверенную сборку игры. Если появится ошибка совместимости, не пытайся обойти её. [Подробности проверки сборки здесь.](TECHNICAL.md#русский)
 
-### 2. Установи мод
+### 2. Установи и запусти мод без команд
+
+Открой `Start-Coop.cmd` в распакованной папке мода. Появятся простые вопросы на русском и английском:
+
+1. Выбери роль: `1` — хост, `2` — гость.
+2. Введи или вставь путь к папке игры.
+3. Выбери `1` для установки/обновления или `2` для запуска уже установленного мода.
+4. Подтверди, что игра закрыта. Если выбрал установку, после неё можно сразу запустить игру.
+5. Введи частный IP хоста, имя и одинаковый пароль сессии. Папку данных можно оставить автоматической (просто нажми Enter).
+
+Хост запускается первым. Гость подключается после него. Если нужна подробная ручная установка или проверка загрузчика, открой дополнительные шаги ниже.
+
+<details>
+<summary>Дополнительная инструкция с командами</summary>
 
 Здесь и дальше примеры путей — просто примеры. Подставляй папку, где у тебя находится игра. Закрой игру, открой PowerShell в распакованной папке мода.
 
@@ -57,6 +70,8 @@ python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\
 
 **Важно:** пока не проверено подключение с двух физических ПК. Не открывай сетевой порт на роутере или в Интернет. Для удалённой игры нужен зашифрованный частный VPN, а не публичная сеть. Оба игрока обязаны использовать одинаковую версию мода.
 
+</details>
+
 ### 4. Сохранение и обновление
 
 - Хост нажимает F5, чтобы создать отдельное кооп-сохранение. Обычные сейвы при этом не заменяются.
@@ -79,7 +94,20 @@ python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\
 
 At this stage the mod only supports one tested game build. If the compatibility check fails, do not bypass it. [Build verification details.](TECHNICAL.md#english)
 
-### 2. Install the mod
+### 2. Install and start without typing commands
+
+Double-click `Start-Coop.cmd` in the extracted mod folder. It asks a few simple questions in English and Russian:
+
+1. Choose role: `1` host, `2` guest.
+2. Enter or paste your game folder path.
+3. Choose `1` to install/update or `2` to start an installed mod.
+4. Confirm the game is closed. After installation, you can start immediately.
+5. Enter the private host IP, player name, and matching session password. Leave the work folder blank for the automatic location.
+
+The host starts first; the guest joins afterwards. If you need a manual install or loader-order check, expand the advanced steps below.
+
+<details>
+<summary>Advanced command-line guide</summary>
 
 All paths below are examples. Replace them with your own game folder. Close the game and open PowerShell in the extracted mod folder.
 
@@ -122,6 +150,8 @@ python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\
 Enter the same session password on both PCs (at least 12 characters). Click OK in the loader window. The guest presses F9 and F8 to enable shared progress and follow the host.
 
 **Important:** a two-physical-PC session has not yet been verified. Do not expose the game port to the Internet or forward it on your router. For remote play use an encrypted private VPN. Both players must use the same mod version.
+
+</details>
 
 ### 4. Saving and updating
 

@@ -4,6 +4,9 @@
 
 ## Русский
 
+### v0.23.1-alpha
+- Добавлен запускатор `Start-Coop.cmd`: выбор роли, пути игры, установка/обновление и запуск без длинных команд. Проверена установка обеих ролей и запуск двух обычных игровых окон через этот путь. Сами игровые механики не менялись.
+
 ### v0.23-alpha (предварительная версия для тестирования)
 - Инвентарь увеличен до 2048 различных типов предметов. Все 1150 типов из реальной базы игры протестированы в двух клиентах. Большие сетевые сообщения разрешены только для инвентаря, добавлена оптимизация повторной передачи; протокол v2.
 - v0.22: общие фиксированные находки на карте, 40 проверенных одноразовых событий, совместимость старых кооп-сейвов и сохранение новых находок.
@@ -15,6 +18,9 @@
 ---
 
 ## English
+
+### v0.23.1-alpha
+- Added `Start-Coop.cmd`: choose role and game folder, install/update, and start without long commands. Both role installations and normal game launch tested on two clients. Game mechanics unchanged.
 
 ### v0.23-alpha (developer preview)
 - Inventory expanded to 2,048 distinct entries (all 1,150 real database IDs tested in two clients); large payloads limited to inventory frames, revision caching, protocol v2.

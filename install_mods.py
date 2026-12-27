@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'network'))
 from portable_session import game_fingerprint
-VERSION='0.23-alpha'
+VERSION='0.23.1-alpha'
 NAME=re.compile(r'bs2_coop_[a-z_]+\Z')
 
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -45,7 +45,11 @@ def install(game,role,update=False,verify=game_fingerprint):
         if name in files and (not target.is_file() or sha(target)!=files[name]):raise ValueError('Locally modified module; no files changed: '+name)
         planned[name]=(target,data)
     hashes={k:hashlib.sha256(v[1]).hexdigest() for k,v in planned.items()}
-    if old and hashes==files:return 'Already installed; no changes.'
+    if old and hashes==files:
+        if update and old.get('version')!=VERSION:
+            atomic(manifest,(json.dumps({'version':VERSION,'role':role,'files':hashes},sort_keys=True,indent=2)+'\n').encode())
+            return f'Updated {role} release metadata to {VERSION}; mod scripts unchanged.'
+        return 'Already installed; no changes.'
     if old and not update:raise ValueError('Existing release found; use --update after backing up')
     mods.mkdir(exist_ok=True)
     backup=None

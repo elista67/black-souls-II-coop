@@ -1,6 +1,6 @@
 # Black Souls II Co-op
 
-**v0.23-alpha** · [Русский](#русский) · [English](#english)
+**v0.23.1-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
 
@@ -27,14 +27,14 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip) и распакуй его.
 2. У каждого игрока должна быть своя копия игры. Сделай резервную копию и установи [загрузчик модов 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
-3. Установи мод для своей роли — хост или гость.
-4. Хост запускает игру. Гость подключается к нему по локальной сети или через защищённую виртуальную сеть (VPN).
+3. Запусти `Start-Coop.cmd`, выбери роль (хост или гость), укажи папку игры и установи мод.
+4. В том же запускаторе выбери «Запустить». Хост начинает игру, гость подключается по локальной сети или защищённой VPN.
 
 [**Подробная инструкция по установке и запуску, шаг за шагом →**](INSTALL.md#русский)
 
 ### Насколько мод готов?
 
-Уже пройдено 90 автоматических тестов. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать квесты и проверить полное прохождение. Пока используй тестовые сохранения и не открывай игровой порт в Интернет.
+Уже пройдено 92 автоматических теста. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать квесты и проверить полное прохождение. Пока используй тестовые сохранения и не открывай игровой порт в Интернет.
 
 [Что нового в версиях](CHANGELOG.md#русский) · [Технические детали](TECHNICAL.md#русский)
 
@@ -65,13 +65,13 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip) and extract it.
 2. Each player needs their own copy of the game. Back it up and install the [mod loader 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
-3. Install the mod for your role: host or guest.
-4. The host starts the game. The guest joins via a local network or a secure private VPN.
+3. Double-click `Start-Coop.cmd`, select host or guest, choose your game folder and install.
+4. Choose Start in the same launcher. The host starts the game, then the guest joins via a local network or secure private VPN.
 
 [**Step-by-step installation and play guide →**](INSTALL.md#english)
 
 ### How ready is it?
 
-90 automated tests have passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. For now, use disposable saves and do not expose the game port to the Internet.
+92 automated tests have passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. For now, use disposable saves and do not expose the game port to the Internet.
 
 [Version history](CHANGELOG.md#english) · [Technical details](TECHNICAL.md#english)
