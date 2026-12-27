@@ -1,0 +1,133 @@
+# Как установить и играть / How to install and play
+
+[Русский](#русский) · [English](#english) · [На главную / Home](README.md)
+
+## Русский
+
+### 1. Подготовь игру
+
+- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip) и распакуй его, например в `D:\BS2-Coop`.
+- Сделай отдельную копию своей игры, чтобы оригинал и сохранения остались нетронутыми.
+- Установи [загрузчик модов Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader) v1.0.0 в эту копию игры.
+- Если на компьютере нет Python, установи его. Для тестов использовался Python 3.14.
+
+Пока мод поддерживает только одну проверенную сборку игры. Если появится ошибка совместимости, не пытайся обойти её. [Подробности проверки сборки здесь.](TECHNICAL.md#русский)
+
+### 2. Установи мод
+
+Здесь и дальше примеры путей — просто примеры. Подставляй папку, где у тебя находится игра. Закрой игру, открой PowerShell в распакованной папке мода.
+
+Если загрузчик установлен, но моды не загружаются, сначала проверь порядок загрузчика этой командой:
+
+```powershell
+.\scripts\Repair-LoaderOrder.ps1 -GameFolder "D:\Games\BS2-host"
+```
+
+Если проверка прошла успешно и написано, что необходима перестановка, добавь в конец команды `-Apply`. Если порядок уже правильный, ничего не нужно менять. Скрипт поддерживает только проверенную сборку и сохраняет резервную копию.
+
+**Хост** (тот, кто создаёт игру):
+
+```powershell
+python install_mods.py host --game "D:\Games\BS2-host" --confirmed-closed
+```
+
+**Гость** (тот, кто подключается):
+
+```powershell
+python install_mods.py guest --game "D:\Games\BS2-guest" --confirmed-closed
+```
+
+### 3. Подключитесь друг к другу
+
+Для совместной игры нужна одна локальная сеть или защищённая частная VPN-сеть. Узнайте частный IP-адрес компьютера хоста (например, в настройках вашей VPN). У обоих игроков в командах ниже должен быть **один и тот же IP хоста**. Адрес `192.168.1.50` — только пример, не реальный адрес твоего компьютера.
+
+Хост запускается первым:
+
+```powershell
+python network/portable_session.py host --game "D:\Games\BS2-host" --work "D:\BS2-Coop-host" --address 192.168.1.50 --trusted-private-network
+```
+
+Гость запускается после хоста:
+
+```powershell
+python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\BS2-Coop-guest" --address 192.168.1.50 --trusted-private-network
+```
+
+Обоим нужно ввести одинаковый пароль сессии, не короче 12 символов. В окне загрузчика нажмите «ОК». Гость включает общий мир и следование за хостом клавишами F9 и F8.
+
+**Важно:** пока не проверено подключение с двух физических ПК. Не открывай сетевой порт на роутере или в Интернет. Для удалённой игры нужен зашифрованный частный VPN, а не публичная сеть. Оба игрока обязаны использовать одинаковую версию мода.
+
+### 4. Сохранение и обновление
+
+- Хост нажимает F5, чтобы создать отдельное кооп-сохранение. Обычные сейвы при этом не заменяются.
+- Для загрузки кооп-сейва хост добавляет к команде запуска `--resume-checkpoint` и имя сохранения из папки `checkpoints`.
+- Если гость вышел, а хост ещё в игре, гость может попробовать заново запустить команду с `--reconnect`.
+- При обновлении мода для той же роли сначала закрой игру и добавь к команде установки `--update`. Не смешивай моды хоста и гостя в одной папке.
+
+Если есть проблема, сообщи версию мода, кто был хостом, что происходило в игре и на каком шаге возникла ошибка. Не отправляй файлы игры, секретные пароли и токены подключения.
+
+---
+
+## English
+
+### 1. Prepare the game
+
+- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip) and extract it, for example to `D:\BS2-Coop`.
+- Make a separate copy of your own game to protect the original and your saves.
+- Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader) v1.0.0 in that game copy.
+- If you do not have Python installed, install it. Python 3.14 was used for testing.
+
+At this stage the mod only supports one tested game build. If the compatibility check fails, do not bypass it. [Build verification details.](TECHNICAL.md#english)
+
+### 2. Install the mod
+
+All paths below are examples. Replace them with your own game folder. Close the game and open PowerShell in the extracted mod folder.
+
+If the loader is installed but mods do not load, run this loader-order check:
+
+```powershell
+.\scripts\Repair-LoaderOrder.ps1 -GameFolder "D:\Games\BS2-host"
+```
+
+If the check succeeds and reports that reordering is needed, add `-Apply` to the end of the command. If the order is already correct, leave it unchanged. The script accepts only the tested build and keeps a backup.
+
+**Host** (the person starting the game):
+
+```powershell
+python install_mods.py host --game "D:\Games\BS2-host" --confirmed-closed
+```
+
+**Guest** (the person joining):
+
+```powershell
+python install_mods.py guest --game "D:\Games\BS2-guest" --confirmed-closed
+```
+
+### 3. Connect to each other
+
+You need the same local network or a secure private VPN. Find the host's private IP address (for example in your VPN settings). Both launch commands must contain **the same host IP**. `192.168.1.50` is just an example, not your actual address.
+
+The host starts first:
+
+```powershell
+python network/portable_session.py host --game "D:\Games\BS2-host" --work "D:\BS2-Coop-host" --address 192.168.1.50 --trusted-private-network
+```
+
+The guest starts after the host:
+
+```powershell
+python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\BS2-Coop-guest" --address 192.168.1.50 --trusted-private-network
+```
+
+Enter the same session password on both PCs (at least 12 characters). Click OK in the loader window. The guest presses F9 and F8 to enable shared progress and follow the host.
+
+**Important:** a two-physical-PC session has not yet been verified. Do not expose the game port to the Internet or forward it on your router. For remote play use an encrypted private VPN. Both players must use the same mod version.
+
+### 4. Saving and updating
+
+- The host presses F5 to save a separate co-op checkpoint. Ordinary saves are not overwritten.
+- To resume, add `--resume-checkpoint` and the checkpoint name from the `checkpoints` folder to the host launch command.
+- If the guest leaves while the host is still playing, the guest can try starting again with `--reconnect`.
+- To update the mod for the same role, close the game and add `--update` to the install command. Do not mix host and guest mods in one game copy.
+
+If something goes wrong, report the mod version, host/guest role, what happened, and the step where it failed. Do not upload game files, passwords, or connection tokens.

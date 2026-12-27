@@ -1,101 +1,67 @@
-# Black Souls II Co-op — alpha
+# Black Souls II Co-op
 
-[Русский](#русский) · [English](#english)
+**v0.23-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
 
-Неофициальный экспериментальный кооперативный мод для **Black Souls II** на двоих (Windows / RGSS3). **Это предварительная альфа-версия для тестирования, а не готовое полное прохождение или публичный сервер.**
+### Что это за мод?
 
-[Список изменений](CHANGELOG.md#русский) · [Безопасность](SECURITY.md#русский)
+Black Souls II Co-op — неофициальный мод, который позволяет двум игрокам проходить Black Souls II вместе. Первый игрок создаёт игру (хост), второй к нему подключается (гость).
 
-### Что уже работает
-- Два настоящих клиента игры, совместное перемещение и обычный интерфейс боя. Гость управляет отдельным персонажем.
-- Общие проверенные сюжетные события, диалоги и синхронные варианты выбора. Решение подтверждает хост.
-- Независимый случайный лут с противников, отдельные инвентари, экипировка и души; одинаковые базовые награды за бой.
-- 40 проверенных одноразовых находок на карте: один игрок подбирает предмет, оба получают одинаковую награду, находка исчезает у обоих.
-- Отдельные кооперативные сохранения и переподключение. Проверена передача всех 1150 типов предметов, оружия и брони из базы установленной игры.
+**Мод ещё разрабатывается.** Сейчас доступна тестовая альфа-версия, а не готовая полная игра.
 
-**90 автоматических тестов ядра успешно пройдены.** Подключение с двух физических ПК, полное прохождение всех квестов и стабильность длинного прохождения пока не подтверждены. Не используй ценные обычные сохранения. У обоих игроков должна быть одинаковая версия мода: сетевой протокол v2 несовместим с предыдущими версиями.
+### Что уже можно делать
 
-### Установка (для опытных тестировщиков)
-1. Каждому игроку нужна своя законно приобретённая копия игры. Работай с **отдельной резервной копией**, а не оригиналом. В проект не входят файлы игры, сохранения, исполняемые файлы или сам загрузчик модов.
-2. Установи [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader) v1.0.0 из репозитория автора. Сначала закрой игру. Сейчас поддерживается только точная проверенная сборка. Проверка отклонит несовместимый архив; не обходи её.
-3. Если проверенный загрузчик оказался после Main, запусти скрипт `scripts/Repair-LoaderOrder.ps1` в PowerShell на своей тестовой копии: сначала без `-Apply` (проверка без изменений), затем с `-Apply` только после успешной проверки. Скрипт отклоняет несовместимые хэши и сохраняет резервную копию. Если порядок уже исправлен, ничего не изменится.
-4. Для разработки использован Python 3.14; сетевой код работает со стандартной библиотекой Python. Закрой игру и выполни в папке распакованного мода:
+- Вместе ходить по карте и сражаться с противниками.
+- Играть за отдельных персонажей, использовать свои предметы, экипировку и души.
+- Получать случайный лут с врагов отдельно. Предметы с карты получает каждый, даже если их поднял только один игрок.
+- Вместе видеть диалоги и варианты ответов. Решение принимает хост.
+- Сохранять общий прогресс отдельно от обычных сохранений.
 
-```powershell
-python install_mods.py host --game "D:\Games\BS2-host" --confirmed-closed
-# На ПК второго игрока — гостевая копия:
-python install_mods.py guest --game "D:\Games\BS2-guest" --confirmed-closed
-```
+### Как начать играть?
 
-Установщик меняет только скрипты этого мода. Он не перезаписывает непроверенные существующие кооп-моды и не трогает обычные сохранения. Для обновления своей установленной роли используй `--update`; изменённые вручную скрипты не будут перезаписаны без предупреждения.
+1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip) и распакуй его.
+2. У каждого игрока должна быть своя копия игры. Сделай резервную копию и установи загрузчик модов.
+3. Установи мод для своей роли — хост или гость.
+4. Хост запускает игру. Гость подключается к нему по локальной сети или через защищённую виртуальную сеть (VPN).
 
-### Запуск
-Примеры рассчитаны на приватный VPN или доверенную локальную сеть, **не на открытый порт в Интернете**. Оба игрока вводят одинаковый пароль сессии (минимум 12 символов). Сетевой протокол не шифрует трафик самостоятельно: для удалённой игры используй защищённый приватный VPN и не открывай порт публично. Подставь свои пути и частный IP хоста. Мод не меняет правила брандмауэра.
+[**Подробная инструкция по установке и запуску, шаг за шагом →**](INSTALL.md#русский)
 
-Хост:
-```powershell
-python network/portable_session.py host --game "D:\Games\BS2-host" --work "D:\BS2-Coop-host" --address 192.168.1.50 --trusted-private-network
-```
-Гость:
-```powershell
-python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\BS2-Coop-guest" --address 192.168.1.50 --trusted-private-network
-```
+### Насколько мод готов?
 
-Нажми «ОК» в диагностическом окне загрузчика. Начинай с совместимых тестовых сохранений или новой игры. Гость: F8 — включить следование за хостом между картами, F9 — включить общий прогресс. Хост: F5 — создать отдельное кооперативное сохранение; `--resume-checkpoint <generation>` — явно загрузить его. Гость: `--reconnect` — попытаться переподключиться к ещё работающему хосту. Не отправляй и не публикуй пароль или файлы токенов. Не смешивай моды хоста и гостя в одной копии игры.
+Уже пройдено 90 автоматических тестов. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать квесты и проверить полное прохождение. Пока используй тестовые сохранения и не открывай игровой порт в Интернет.
 
-SHA-256 проверенного оригинального архива: `7300a583afbf5227b634575de83abfb4c11d6e0105c6581755a4ea919c9d633b`; после установки загрузчика и исправления порядка: `cd567d0adf19f2bc90f69ee322ab9ed4a6b6e96dd323b215e7e0fcd8432d2182`. Эти хэши служат для проверки совместимости, а не для получения самой игры.
-
-### Разработка и сообщения об ошибках
-Для автоматических тестов добавь каталог `network` в PYTHONPATH и запусти `python -m unittest discover -s network/tests`. В сообщении об ошибке укажи версию мода, роль, карту, шаги для воспроизведения и очищенные логи. Не прикладывай файлы игры, личные данные и токены. Среди известных ограничений — неполная синхронизация сюжета, незавершённый интерфейс и пока только локальные интеграционные тесты. Это фанатский проект, не связанный с разработчиками игры и автором загрузчика. Права на игру принадлежат соответствующим правообладателям; оригинальная игра и загрузчик являются отдельными зависимостями.
+[Что нового в версиях](CHANGELOG.md#русский) · [Технические детали](TECHNICAL.md#русский)
 
 ---
 
 ## English
 
-Unofficial experimental two-player cooperative mod for Black Souls II (Windows / RGSS3). **Developer preview, not a finished campaign or a supported public multiplayer service.**
+### What is this mod?
 
-[Changes](CHANGELOG.md#english) · [Security](SECURITY.md#english)
+Black Souls II Co-op is an unofficial mod that lets two players play Black Souls II together. The first player hosts the game, and the second joins as a guest.
 
-### What works in the tested build
-- Two local real game clients, shared map movement and native combat interface; the guest controls a separate character.
-- Shared reviewed story flags and events, native dialogues and mirrored choices; the host confirms story decisions.
-- Independent random battle loot; separate inventory, gear and souls; equal base battle rewards.
-- 40 reviewed one-time map pickups: one player interacts, both receive the fixed reward and the object is consumed.
-- Separate co-op checkpoints and reconnect support. Tested with all 1,150 item/weapon/armor IDs in the installed game.
+**Work in progress.** This is an experimental alpha, not a fully playable release.
 
-**90 automated tests passed for the core.** A separate physical-PC multiplayer session, complete story/quest coverage and long-campaign stability are not verified. Do not use a valuable ordinary save. Both players must use the same release; protocol v2 is incompatible with older versions.
+### What's working
 
-### Installation (advanced testers only)
-1. Each player needs their own legitimately acquired game copy. Work on a **separate backup copy**, not the original. This project contains no game assets, saves, executable, or loader binary.
-2. Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader) v1.0.0 from its author's repository. Close the game first. Only the exact tested original archive is currently supported. The preflight rejects other builds; do not bypass it.
-3. If the tested loader inserts after Main, run `scripts/Repair-LoaderOrder.ps1` on your game copy from PowerShell, first without `-Apply` (dry run), then with `-Apply` only if verified. The script refuses unsupported hashes and retains the backup. If the archive is already correctly patched, it reports that and changes nothing.
-4. Python 3.14 was used for development; the networking modules use Python's standard library. Run from the extracted mod folder with the game closed:
+- Explore maps and fight enemies together.
+- Play separate characters, with your own items, equipment and souls.
+- Get independent random enemy loot. Both players get fixed map pickups, even if only one collects them.
+- See the same dialogue and choices. The host confirms decisions.
+- Save shared co-op progress separately from ordinary saves.
 
-```powershell
-python install_mods.py host --game "D:\Games\BS2-host" --confirmed-closed
-# On player 2's PC, choose a guest copy instead:
-python install_mods.py guest --game "D:\Games\BS2-guest" --confirmed-closed
-```
+### How to start
 
-The installer modifies only this project's mod scripts. It refuses to overwrite existing unmanaged co-op modules and does not modify ordinary saves. For a future matching-role release use `--update`; modified scripts are never silently overwritten.
+1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip) and extract it.
+2. Each player needs their own copy of the game. Back it up and install the mod loader.
+3. Install the mod for your role: host or guest.
+4. The host starts the game. The guest joins via a local network or a secure private VPN.
 
-### Launch
-The examples use a private VPN or trusted LAN, **not Internet port forwarding**. Each player supplies the same session password (at least 12 characters). The protocol is not encrypted; use an encrypted private VPN for remote play and never expose the port publicly. Substitute your actual private host address and paths. No firewall rules are changed by the mod.
+[**Step-by-step installation and play guide →**](INSTALL.md#english)
 
-Host:
-```powershell
-python network/portable_session.py host --game "D:\Games\BS2-host" --work "D:\BS2-Coop-host" --address 192.168.1.50 --trusted-private-network
-```
-Guest:
-```powershell
-python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\BS2-Coop-guest" --address 192.168.1.50 --trusted-private-network
-```
+### How ready is it?
 
-Click the loader diagnostic OK when shown. Begin from compatible test saves or new games. Guest: F8 enables host map following, F9 enables shared state. Host: F5 writes a separate cooperative checkpoint; `--resume-checkpoint <generation>` explicitly resumes one. Guest: `--reconnect` attempts to reconnect to a still-running host session. Never send or post your password or token files. Do not mix host and guest mods in a single copy.
+90 automated tests have passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. For now, use disposable saves and do not expose the game port to the Internet.
 
-The tested original archive SHA-256 is `7300a583afbf5227b634575de83abfb4c11d6e0105c6581755a4ea919c9d633b`; after the approved loader/order correction it is `cd567d0adf19f2bc90f69ee322ab9ed4a6b6e96dd323b215e7e0fcd8432d2182`. These fingerprints distinguish the compatible build, not a source for obtaining the game.
-
-### Development / bug reports
-Run `python -m unittest discover -s network/tests` with `network` on PYTHONPATH. Report mod version, role, map, reproducible steps and sanitized logs; no game files, personal data or tokens. Known limitations include untranslated UI, incomplete campaign events and local-only integrated tests. This is a fan-made project, not affiliated with the game developer or mod loader author. All game rights remain with their respective owners; the original game and loader are separate dependencies.
+[Version history](CHANGELOG.md#english) · [Technical details](TECHNICAL.md#english)
