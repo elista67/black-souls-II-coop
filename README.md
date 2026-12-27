@@ -11,7 +11,7 @@
 ### Что уже работает
 - Два настоящих клиента игры, совместное перемещение и обычный интерфейс боя. Гость управляет отдельным персонажем.
 - Общие проверенные сюжетные события, диалоги и синхронные варианты выбора. Решение подтверждает хост.
-- Независимый случайный лут с противников, отдельные инвентари, экипировка и золото; одинаковые базовые награды за бой.
+- Независимый случайный лут с противников, отдельные инвентари, экипировка и души; одинаковые базовые награды за бой.
 - 40 проверенных одноразовых находок на карте: один игрок подбирает предмет, оба получают одинаковую награду, находка исчезает у обоих.
 - Отдельные кооперативные сохранения и переподключение. Проверена передача всех 1150 типов предметов, оружия и брони из базы установленной игры.
 
@@ -61,7 +61,7 @@ Unofficial experimental two-player cooperative mod for Black Souls II (Windows /
 ### What works in the tested build
 - Two local real game clients, shared map movement and native combat interface; the guest controls a separate character.
 - Shared reviewed story flags and events, native dialogues and mirrored choices; the host confirms story decisions.
-- Independent random battle loot; separate inventory, gear and money; equal base battle rewards.
+- Independent random battle loot; separate inventory, gear and souls; equal base battle rewards.
 - 40 reviewed one-time map pickups: one player interacts, both receive the fixed reward and the object is consumed.
 - Separate co-op checkpoints and reconnect support. Tested with all 1,150 item/weapon/armor IDs in the installed game.
 
