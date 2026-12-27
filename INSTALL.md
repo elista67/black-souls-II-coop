@@ -8,7 +8,7 @@
 
 - Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip) и распакуй его, например в `D:\BS2-Coop`.
 - Сделай отдельную копию своей игры, чтобы оригинал и сохранения остались нетронутыми.
-- Установи [загрузчик модов Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader) v1.0.0 в эту копию игры.
+- Установи [загрузчик модов Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 в эту копию игры.
 - Если на компьютере нет Python, установи его. Для тестов использовался Python 3.14.
 
 Пока мод поддерживает только одну проверенную сборку игры. Если появится ошибка совместимости, не пытайся обойти её. [Подробности проверки сборки здесь.](TECHNICAL.md#русский)
@@ -74,7 +74,7 @@ python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\
 
 - [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip) and extract it, for example to `D:\BS2-Coop`.
 - Make a separate copy of your own game to protect the original and your saves.
-- Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader) v1.0.0 in that game copy.
+- Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 in that game copy.
 - If you do not have Python installed, install it. Python 3.14 was used for testing.
 
 At this stage the mod only supports one tested game build. If the compatibility check fails, do not bypass it. [Build verification details.](TECHNICAL.md#english)

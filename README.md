@@ -18,10 +18,15 @@ Black Souls II Co-op — неофициальный мод, который по�
 - Вместе видеть диалоги и варианты ответов. Решение принимает хост.
 - Сохранять общий прогресс отдельно от обычных сохранений.
 
+### Скачать
+
+- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip)
+- [Загрузчик модов 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
+
 ### Как начать играть?
 
 1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip) и распакуй его.
-2. У каждого игрока должна быть своя копия игры. Сделай резервную копию и установи загрузчик модов.
+2. У каждого игрока должна быть своя копия игры. Сделай резервную копию и установи [загрузчик модов 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Установи мод для своей роли — хост или гость.
 4. Хост запускает игру. Гость подключается к нему по локальной сети или через защищённую виртуальную сеть (VPN).
 
@@ -51,10 +56,15 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 - See the same dialogue and choices. The host confirms decisions.
 - Save shared co-op progress separately from ordinary saves.
 
+### Downloads
+
+- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip)
+- [Mod loader 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
+
 ### How to start
 
 1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip) and extract it.
-2. Each player needs their own copy of the game. Back it up and install the mod loader.
+2. Each player needs their own copy of the game. Back it up and install the [mod loader 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Install the mod for your role: host or guest.
 4. The host starts the game. The guest joins via a local network or a secure private VPN.
 
