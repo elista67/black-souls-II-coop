@@ -31,27 +31,59 @@ def launch_plan(role,game,work,address,name,password,trusted=False,checkpoint=''
 def run_plan(plan,password):
     asyncio.run((host if plan.role=='host' else guest)(plan,password))
 
+def ask_choice(prompt,choices):
+    while True:
+        value=input(prompt).strip().lower()
+        if value in choices:return value
+        print('Неверный вариант. Попробуй ещё раз: '+', '.join(choices)+' / Invalid choice. Try again.')
+
+def ask_valid(prompt,validator,read=None):
+    if read is None:read=input
+    while True:
+        try:return validator(read(prompt).strip())
+        except (ValueError,OSError) as exc:print(str(exc)+' — попробуй ещё раз / try again.')
+
 def console():
     print('Black Souls II Co-op — setup / настройка')
-    role={'1':'host','2':'guest'}.get(input('1 — Host / хост; 2 — Guest / гость: ').strip())
-    if not role:raise ValueError('Choose 1 or 2 / Выбери 1 или 2')
-    game=clean_path(input('Game folder / папка игры: '));print('Close the game first / Сначала закрой игру')
-    action=input('1 — Install or update / Установить или обновить; 2 — Start / Запустить: ').strip()
-    if action not in ('1','2'):return
-    if input('Game closed? / Игра закрыта? (y/n): ').strip().lower()!='y':return
+    role={'1':'host','2':'guest'}[ask_choice('1 — Host / хост; 2 — Guest / гость: ',('1','2'))]
+    def game_folder(value):
+        game=clean_path(value)
+        if not (game/'Game.exe').is_file():raise ValueError('Game.exe не найден / Game.exe not found')
+        return game
+    game=ask_valid('Game folder / папка игры: ',game_folder)
+    print('Close the game first / Сначала закрой игру')
+    action=ask_choice('1 — Install or update / Установить или обновить; 2 — Start / Запустить: ',('1','2'))
+    if ask_choice('Game closed? / Игра закрыта? (y/n): ',('y','n'))=='n':return
     if action=='1':
         print(install(game,role,update=True))
-        if input('Start now? / Запустить сейчас? (y/n): ').strip().lower()!='y':return
-    elif action!='2':return
-    address=input('Private host IP / Частный IP хоста (127.0.0.1 for local test): ').strip() or '127.0.0.1'
-    trusted=trusted_address(address).is_loopback or input('Trusted LAN or encrypted private VPN? / Доверенная сеть или защищённый частный VPN? (y/n): ').strip().lower()=='y'
-    name=input('Player name / Имя игрока: ').strip() or ('Host' if role=='host' else 'Guest')
-    work=input('Work folder / Папка данных (Enter = automatic / автоматически): ').strip()
-    checkpoint=input('Checkpoint name / Имя кооп-сейва (Enter = new / новая игра): ').strip() if role=='host' else ''
-    reconnect=role=='guest' and input('Reconnect? / Переподключение? (y/n): ').strip().lower()=='y'
-    password=getpass.getpass('Session password / Пароль сессии: ')
-    plan=launch_plan(role,game,work,address,name,password,trusted,checkpoint,reconnect)
+        if ask_choice('Start now? / Запустить сейчас? (y/n): ',('y','n'))=='n':return
+    addr=ask_valid('Private host IP / Частный IP хоста (127.0.0.1 for local test): ',lambda val:trusted_address(val or '127.0.0.1'))
+    trusted=addr.is_loopback or ask_choice('Trusted LAN or encrypted private VPN? / Доверенная сеть или защищённый частный VPN? (y/n): ',('y','n'))=='y'
+    if not trusted:return
+    def player_name(value):
+        value=value or ('Host' if role=='host' else 'Guest')
+        if not 1<=len(value)<=24 or not value.isprintable():raise ValueError('Имя от 1 до 24 символов / Name must be 1–24 characters')
+        return value
+    name=ask_valid('Player name / Имя игрока: ',player_name)
+    def work_folder(value):
+        folder=clean_path(value) if value else game.parent/(game.name+'-coop-'+role)
+        if folder==game or (folder.exists() and not folder.is_dir()):raise ValueError('Выбери отдельную папку данных / Choose a separate work folder')
+        return folder
+    work=ask_valid('Work folder / Папка данных (Enter = automatic / автоматически): ',work_folder)
+    def checkpoint_name(value):
+        if value and (not re.fullmatch(r'coop-[0-9]{14}-[0-9]{8}',value) or not (work/'checkpoints'/(value+'.json')).is_file()):raise ValueError('Кооп-сейв не найден / Co-op checkpoint not found')
+        return value
+    checkpoint=ask_valid('Checkpoint name / Имя кооп-сейва (Enter = new / новая игра): ',checkpoint_name) if role=='host' else ''
+    reconnect=role=='guest' and ask_choice('Reconnect? / Переподключение? (y/n): ',('y','n'))=='y'
+    def password_value(value):
+        if not addr.is_loopback and len(value)<12:raise ValueError('Пароль минимум 12 символов / Password must contain at least 12 characters')
+        return value
+    while True:
+        try:password=password_value(getpass.getpass('Session password / Пароль сессии: '));break
+        except ValueError as exc:print(str(exc)+' — попробуй ещё раз / try again.')
+    plan=launch_plan(role,game,work,str(addr),name,password,trusted,checkpoint,reconnect)
     run_plan(plan,password)
+
 
 def gui():
     import tkinter as tk

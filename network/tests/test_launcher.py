@@ -2,7 +2,7 @@ import sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from launcher import launch_plan,run_plan
+from launcher import launch_plan,run_plan,console
 class LauncherTests(unittest.TestCase):
     def test_role_address_work_and_password_rules(self):
         with tempfile.TemporaryDirectory() as d:
@@ -20,3 +20,19 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(launch_plan('host',game,work,'127.0.0.1','Host','',checkpoint=gen).resume_checkpoint,gen)
             with self.assertRaises(ValueError):launch_plan('guest',game,work,'127.0.0.1','Guest','',checkpoint=gen)
             with self.assertRaises(ValueError):launch_plan('host',game,work,'127.0.0.1','Host','',reconnect=True)
+
+    def test_console_reprompts_invalid_action_and_fields(self):
+        with tempfile.TemporaryDirectory() as d:
+            game=Path(d)/'game';game.mkdir();(game/'Game.exe').touch()
+            answers=['3','1',str(Path(d)/'missing'),str(game),'3','2','wrong','y','not-ip','127.0.0.1','x'*25,'Host',str(game),'','missing','']
+            with patch('builtins.input',side_effect=answers),patch('launcher.getpass.getpass',return_value='local-test'),patch('launcher.run_plan') as launch,patch('builtins.print') as output:
+                console()
+            launch.assert_called_once();plan,password=launch.call_args.args
+            self.assertEqual((plan.role,plan.game,plan.address,plan.name,password),('host',game,'127.0.0.1','Host','local-test'))
+            self.assertGreaterEqual(output.call_count,7)
+    def test_console_reprompts_confirmation_and_explicit_cancel(self):
+        with tempfile.TemporaryDirectory() as d:
+            game=Path(d);(game/'Game.exe').touch()
+            with patch('builtins.input',side_effect=['2',str(game),'3','2','3','n']),patch('launcher.run_plan') as launch,patch('builtins.print'):
+                console()
+            launch.assert_not_called()

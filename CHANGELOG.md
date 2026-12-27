@@ -4,6 +4,9 @@
 
 ## Русский
 
+### v0.23.2-alpha
+- Запускатор повторяет вопрос при неправильном выборе роли, действия, подтверждения, IP, пути, имени, сохранения или пароля. Только явный отказ отменяет запуск. Исправление совместимо с сетевым протоколом v0.23.1-alpha.
+
 ### v0.23.1-alpha
 - Добавлен запускатор `Start-Coop.cmd`: выбор роли, пути игры, установка/обновление и запуск без длинных команд. Проверена установка обеих ролей и запуск двух обычных игровых окон через этот путь. Сами игровые механики не менялись.
 
@@ -18,6 +21,9 @@
 ---
 
 ## English
+
+### v0.23.2-alpha
+- Launcher retries invalid role, action, confirmation, IP, path, name, checkpoint and password input instead of closing. Explicit decline still cancels. Compatible with the v0.23.1-alpha network protocol.
 
 ### v0.23.1-alpha
 - Added `Start-Coop.cmd`: choose role and game folder, install/update, and start without long commands. Both role installations and normal game launch tested on two clients. Game mechanics unchanged.
