@@ -90,6 +90,7 @@ module BS2CoopDialogue
     log('DIALOGUE_CURSOR_ERROR',e.class,e.message)
   end
   def self.guest_poll(state)
+    return if defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
     return unless $game_map && $game_message && defined?(BS2Progress) && BS2Progress.saving_blocked?
     @cursor=state && state[:cursor]
     @last_choice=state[:last_choice] if state && state[:last_choice]

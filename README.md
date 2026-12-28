@@ -1,6 +1,6 @@
 # Black Souls II Co-op
 
-**v0.31-alpha** · [Русский](#русский) · [English](#english)
+**v0.32-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
 
@@ -21,12 +21,12 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Скачать
 
-- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip)
+- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.32-alpha.zip)
 - [Загрузчик модов 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### Как начать играть?
 
-1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip) и распакуй его.
+1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.32-alpha.zip) и распакуй его.
 2. У каждого игрока должна быть своя копия игры. Сделай резервную копию и установи [загрузчик модов 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Запусти `Start-Coop.cmd`, выбери роль (хост или гость), укажи папку игры и установи мод.
 4. В том же запускаторе выбери «Запустить». Хост начинает игру, гость подключается по локальной сети или защищённой VPN.
@@ -35,7 +35,7 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Насколько мод готов?
 
-Уже пройдено 120 автоматических тестов. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать квесты и проверить полное прохождение. На разных картах можно вести отдельные бои (пока 32 проверенных боевых события гостя). На одной карте гость может начать другой бой дальше пяти клеток, если хост уже сражается. Вступление хоста в отдельный бой гостя и полный сценарий гибели ещё в разработке. Используй тестовые сохранения и не открывай игровой порт в Интернет.
+Уже пройдено 122 автоматических тестов. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать квесты и проверить полное прохождение. На разных картах можно вести отдельные бои (пока 32 проверенных боевых события гостя). На одной карте гость может начать другой бой дальше пяти клеток, если хост уже сражается. В отдельном бою гостя теперь работает обычная игровая гибель с потерей душ и возрождением; при ошибке сценария предусмотрен безопасный возврат. Вступление хоста в бой гостя ещё в разработке. Используй тестовые сохранения и не открывай игровой порт в Интернет.
 
 [Что нового в версиях](CHANGELOG.md#русский) · [Технические детали](TECHNICAL.md#русский)
 
@@ -60,12 +60,12 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### Downloads
 
-- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip)
+- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.32-alpha.zip)
 - [Mod loader 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### How to start
 
-1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/heads/main.zip) and extract it.
+1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.32-alpha.zip) and extract it.
 2. Each player needs their own copy of the game. Back it up and install the [mod loader 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Double-click `Start-Coop.cmd`, select host or guest, choose your game folder and install.
 4. Choose Start in the same launcher. The host starts the game, then the guest joins via a local network or secure private VPN.
@@ -74,6 +74,6 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### How ready is it?
 
-120 automated tests have passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. Independent battles are experimental (32 reviewed guest battle events). On the same map, a distant guest can now start a different fight while the host battles. Joining a guest-owned fight and the full original defeat sequence are still in development. Use disposable saves and do not expose the game port to the Internet.
+122 automated tests have passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. Independent battles are experimental (32 reviewed guest battle events). On the same map, a distant guest can now start a different fight while the host battles. The guest now runs the original defeat and respawn sequence in an independent battle, including loss of souls, with a safe fallback on script errors. Joining a guest-owned fight is still in development. Use disposable saves and do not expose the game port to the Internet.
 
 [Version history](CHANGELOG.md#english) · [Technical details](TECHNICAL.md#english)

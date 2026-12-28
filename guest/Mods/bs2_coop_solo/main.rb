@@ -183,7 +183,7 @@ module BS2CoopSolo
       return false unless $game_player.respond_to?(:reset_stealth)
       $game_player.reset_stealth
     end
-    @running=true;p[:started]=true;p[:base_bag_rev]=s[:bag_rev];p[:base_char_rev]=s[:char_rev]
+    @running=true;p[:started]=true;p[:lease_id]=s[:id];p[:base_bag_rev]=s[:bag_rev];p[:base_char_rev]=s[:char_rev]
     BattleManager.setup(s[:troop],true,true)
     SceneManager.call(Scene_Battle)
     log('SOLO_NATIVE_START',s[:id],s[:map],s[:troop],$game_party.leader.id)
@@ -192,6 +192,59 @@ module BS2CoopSolo
   def self.native_end(result)
     return unless @running && @local
     @running=false;@local[:result]=result;log('SOLO_NATIVE_END',result)
+  end
+  # Defeat in a native guest battle must run the same local game common
+  # event as the reviewed original battle pages, not a host-side death.
+  def self.start_defeat_sequence(s)
+    p=@local;return false unless p && p[:result]==2 && !p[:death_started]
+    p[:death_started]=true
+    common=$data_common_events[11]
+    if !common || !common.list || !$game_map.interpreter
+      log('SOLO_DEATH_FALLBACK unavailable');p[:death_done]=true;return false
+    end
+    p[:death_before]=Marshal.dump(DataManager.make_save_contents)
+    p[:death_character]=BS2CoopGuestCharacter.capture($game_party.leader,$game_party.leader.id)
+    p[:death_map]=$game_map.map_id;p[:death_gold]=$game_party.gold
+    $game_map.interpreter.setup(common.list,p[:event])
+    log('SOLO_NATIVE_DEATH_SEQUENCE_START',s[:id],p[:death_map]);true
+  rescue StandardError=>e
+    unless recover_death_error(e)
+      p[:death_done]=true if p;log('SOLO_DEATH_FALLBACK',e.class,e.message)
+    end
+    false
+  end
+  def self.death_sequence_running?
+    p=@local;p && p[:death_started] && !p[:death_done]
+  end
+  def self.restore_defeat_snapshot(p)
+    return false unless p && p[:death_before]
+    DataManager.extract_save_contents(Marshal.load(p[:death_before]));$game_message=Game_Message.new;$game_temp=Game_Temp.new
+    SceneManager.goto(Scene_Map)
+    p[:death_before]=nil;p[:death_done]=true;true
+  rescue StandardError=>e
+    log('SOLO_DEATH_RECOVERY_ERROR',e.class,e.message);false
+  end
+  def self.recover_death_error(error)
+    p=@local;return false unless p && p[:death_started] && !p[:death_done] && p[:death_before]
+    return false unless restore_defeat_snapshot(p)
+    log('SOLO_NATIVE_DEATH_RECOVERED',error.class,error.message);true
+  end
+  def self.complete_defeat_sequence
+    p=@local;return unless death_sequence_running?
+    old=p[:death_character];actor=$game_party.leader
+    unless actor && old && actor.id==old[:template] && actor.class_id==old[:class_id]
+      recover_death_error(RuntimeError.new('guest identity changed in death sequence'));return
+    end
+    value=BS2CoopGuestCharacter.capture(actor,actor.id)
+    unless value[:equips]==old[:equips] && value[:exp]==old[:exp] && value[:level]==old[:level] && $game_party.gold<=p[:death_gold]
+      recover_death_error(RuntimeError.new('unsupported death sequence character change'));return
+    end
+    # Keep the pre-death map snapshot until the server confirms this lease.
+    # A rejected or disconnected finish must not keep a free local respawn.
+    p[:death_done]=true
+    log('SOLO_NATIVE_DEATH_SEQUENCE_DONE',p[:death_map],$game_map.map_id,actor.hp,$game_party.gold)
+  rescue StandardError=>e
+    recover_death_error(e)
   end
   def self.finish_native(s)
     p=@local;actor=$game_party.leader;return unless p && actor && !p[:finish_req]
@@ -215,12 +268,21 @@ module BS2CoopSolo
     if s[:phase]=='idle'
       if s[:last_id]>p[:last_id] || rejected?(p[:req]) || Time.now-p[:time]>25
         if p[:started]
-          if s[:outcome]=='applied'
+          applied=s[:last_id]==p[:lease_id] && s[:outcome]=='applied'
+          if applied
             b=BS2CoopGuestInventory.read_state;c=BS2CoopGuestCharacter.read_state
             return unless b && c && b[:revision]>p[:base_bag_rev] && c[:revision]>p[:base_char_rev]
+          elsif p[:death_before]
+            # Rebuild the map from the pre-death snapshot before importing
+            # authoritative character and bag state on the next safe frame.
+            if restore_defeat_snapshot(p)
+              log('SOLO_NATIVE_DEATH_CANCEL_ROLLBACK',s[:last_id],s[:outcome])
+            end
+            return
           end
           return unless guest_restore
-          $game_self_switches[[p[:map],p[:event],'D']]=true if s[:outcome]=='applied' && p[:result]==0
+          p[:death_before]=nil
+          $game_self_switches[[p[:map],p[:event],'D']]=true if applied && p[:result]==0
         end
         log('SOLO_GUEST_SETTLED',s[:outcome]);@local=nil;@running=false
       end
@@ -231,6 +293,11 @@ module BS2CoopSolo
       if !p[:started]
         unless start_native(s);p[:cancel_req]=command('cancel',[s[:id]]) unless p[:cancel_req];end
       elsif !p[:result].nil?
+        if p[:result]==2 && !p[:death_started]
+          start_defeat_sequence(s);return
+        elsif p[:result]==2 && !p[:death_done]
+          complete_defeat_sequence;return
+        end
         if rejected?(p[:finish_req]);p[:cancel_req]=command('cancel',[s[:id]]) unless p[:cancel_req]
         else;finish_native(s);end
       end
@@ -273,6 +340,8 @@ if defined?(Scene_Map)
       r=bs2_solo_map(*args,&block);@bs2_solo_map_ticks=(@bs2_solo_map_ticks||0)+1
       BS2CoopSolo.guest_tick(BS2CoopSolo.state) if @bs2_solo_map_ticks%6==1 && SceneManager.scene_is?(Scene_Map)
       r
+    rescue StandardError=>e
+      raise unless BS2CoopSolo.recover_death_error(e)
     end
   end
 end

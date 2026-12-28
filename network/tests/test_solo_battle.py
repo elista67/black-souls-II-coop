@@ -88,3 +88,15 @@ class SoloBattleTests(unittest.TestCase):
         self.s.command(self.a,dict(type='solo_context',tier=0))
         self.assertEqual(self.s.progress.values,{})
         with self.assertRaises(CommandError):self.s.command(self.a,dict(type='solo_context',tier=3))
+
+    def test_native_defeat_can_restore_health_and_consume_souls_without_clearing_event(self):
+        self.active()
+        self.s.command(self.a,dict(type='battle_observe',seq=1,event='start',troop=129,location=[47,3,4],guest_actor=0))
+        self.finish(2,bag={'gold':0,'entries':[['item',1,5]]},character=dict(self.char,hp=100))
+        self.assertEqual(self.s.guest_bag.bag['gold'],0);self.assertEqual(self.s.guest_character.value['hp'],100)
+        self.assertFalse(self.s.progress.values.get('ss.51.13.D'));self.assertEqual(self.s.observed_battle.state,'active')
+    def test_defeat_cannot_award_souls_or_experience(self):
+        self.active()
+        with self.assertRaises(CommandError):self.finish(2,bag={'gold':101,'entries':[]})
+        with self.assertRaises(CommandError):self.finish(2,character=dict(self.char,exp=20))
+        self.assertEqual(self.s.guest_bag.revision,1);self.assertEqual(self.s.guest_character.revision,1)

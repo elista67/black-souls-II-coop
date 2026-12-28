@@ -4,6 +4,12 @@
 
 ## Русский
 
+### v0.32-alpha
+- Если бой отменён до подтверждения результата смерти, гость восстанавливает состояние до смерти. Проверено в игре с имитацией разрыва соединения на сервере.
+- В отдельном бою гостя восстановлен оригинальный сценарий гибели: потеря душ и возрождение происходят в его собственной игре, не прерывая бой хоста.
+- При ошибке оригинального сценария данные восстанавливаются, гость возвращается с 1 HP. Проверены обычная гибель, принудительная ошибка и регрессия победы.
+- 122 автоматических теста. Вступление хоста в самостоятельный бой гостя ещё не поддерживается.
+
 ### v0.31-alpha
 - Независимые бои расширены с 11 до всех 32 ранее проверенных боевых событий. 20 случайных встреч на карте 37 выбирают штатную группу врагов в зависимости от условий хоста, не перезаписывая сюжетные переменные и переключатели гостя.
 - В реальном движке подтверждены победа в первой случайной группе, побег во второй и специальное событие карты 29, которое штатно сбрасывает скрытность и завершается без награды.
@@ -59,6 +65,12 @@
 ---
 
 ## English
+
+### v0.32-alpha
+- If a battle lease is cancelled before the death result is acknowledged, the guest restores the pre-death snapshot; verified in the real engine with a simulated server-side disconnect.
+- Restored the original independent guest death sequence: loss of souls and respawn in the guest's own engine without interrupting the host's battle.
+- Safe 1 HP fallback restores guest state on an unsupported death sequence or script error. Real-engine death, injected error recovery and victory regression verified.
+- 122 automated tests. Joining a guest-owned native fight is not yet supported.
 
 ### v0.31-alpha
 - Independent battles expanded from 11 to all 32 previously reviewed battle events. Twenty randomized encounters on map 37 select the original enemy group according to the host's encounter conditions, without overwriting the guest's story variables or switches.

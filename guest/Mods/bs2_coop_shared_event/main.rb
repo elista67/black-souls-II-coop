@@ -124,6 +124,7 @@ module BS2Progress
     return if @disabled || !safe_map?
     data=read_state
     return unless data
+    return if data[:role]==2 && defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
     values=data[:values]
     if data[:role]==1
       return unless check_receipt
