@@ -4,6 +4,11 @@
 
 ## Русский
 
+### v0.36-alpha
+- Синхронизированы два этапа сюжетной цепочки на карте 51: событие 95 и продолжение через 96 или 97. Оба игрока видят штатное окно выбора; решение принимает хост, затем NPC и сюжетные флаги обновляются у обоих. Раздельные инвентари сохраняются; непроверенные поздние страницы остаются только у хоста.
+- Исправлена потеря подтверждений у двух одинаковых последовательных окон выбора при быстром нажатии. Решения передаются по порядку и привязаны к своему окну; гость не может подтвердить выбор отдельно. Старые кооп-сохранения совместимы.
+- Оба варианта оригинального события и последовательные выборы проверены в движке. 167 автоматических тестов. Обратное вступление в бой гостя пока в разработке.
+
 ### v0.35-alpha
 - При поражении обоих игроков в проверенном оригинальном боевом событии каждый независимо возрождается у своего костра и теряет собственные души. Хост выполняет родную ветку поражения ровно один раз, а гость отдельно проходит тот же сценарий без лечения его персонажа копией хоста.
 - Проверено настоящее событие карты 51, включая отдельный инвентарь, отсутствие награды за поражение и безопасный откат гостя при отмене до подтверждения. Поддержка непроверенных особых сценариев гибели не расширена. 160 автоматических тестов.
@@ -78,6 +83,11 @@
 ---
 
 ## English
+
+### v0.36-alpha
+- Two stages of a map 51 story chain are synchronized: event 95 followed by 96 or 97. Both players see the original choice window; the host decides, then both receive the NPC stage and story flags. Separate inventories are preserved; later unreviewed pages remain host-only.
+- Fixed lost confirmations when quickly accepting two consecutive identical choice windows. Decisions are delivered in order and tied to the correct native window; the guest cannot independently confirm. Previous co-op checkpoints remain compatible.
+- Both original event variants and consecutive choices verified in the real engine. 167 automated tests passed. Joining a guest-owned fight is still in development.
 
 ### v0.35-alpha
 - When both players lose a reviewed native encounter, each respawns at their own bonfire and loses their own souls. The host executes the original defeat branch exactly once; the guest runs a separate native recovery with its own inventory and character isolated.

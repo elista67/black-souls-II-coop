@@ -1,10 +1,12 @@
 """Host-authoritative transient dialogue snapshot. No script evaluation."""
 import json
+from collections import deque
 from gameplay import CommandError
 from protocol import integer,SMALL_FRAME
 class Dialogue:
     def __init__(self):
         self.seq=0;self.value=None;self.cursor=None;self.last_choice=None
+        self.recent_choices=deque(maxlen=4)
     def report(self,slot,msg,players):
         if slot!=1:raise CommandError('only host reports dialogue')
         seq=msg.get('seq');map_id=msg.get('map_id');active=msg.get('active')
@@ -23,7 +25,7 @@ class Dialogue:
                 if not isinstance(line,str) or len(line.encode('utf-8'))>600 or '\x00' in line:raise CommandError('bad message text')
             if sum(len(x.encode('utf-8')) for x in texts+choices)>1800:raise CommandError('message exceeds safe size')
             value={'map_id':map_id,'background':bg,'position':pos,'face':face,'face_index':index,'texts':list(texts),'choices':list(choices)}
-            if len(json.dumps(value,ensure_ascii=False,separators=(',',':')).encode('utf-8'))>SMALL_FRAME-200:raise CommandError('message would exceed frame limit')
+            if len(json.dumps(value,ensure_ascii=False,separators=(',',':')).encode('utf-8'))>SMALL_FRAME-440:raise CommandError('message would exceed frame limit')
         self.seq=seq;self.value=value
         self.cursor=0 if value and value["choices"] else None
         return True
@@ -41,9 +43,10 @@ class Dialogue:
         self.cursor=index
         if confirmed:
             self.last_choice={'seq':seq,'index':index}
+            self.recent_choices.append(dict(self.last_choice))
             changed=True
         return changed
     def snapshot(self,online,host_map=None):
         value=self.value if 1 in online else None
         if value is not None and host_map is not None and value['map_id']!=host_map:value=None
-        return {'type':'dialogue_status','seq':self.seq,'dialogue':value,'cursor':self.cursor if value is not None else None,'last_choice':self.last_choice}
+        return {'type':'dialogue_status','seq':self.seq,'dialogue':value,'cursor':self.cursor if value is not None else None,'last_choice':self.last_choice,'recent_choices':list(self.recent_choices)}

@@ -1,6 +1,6 @@
 # Black Souls II Co-op
 
-**v0.35-alpha** · [Русский](#русский) · [English](#english)
+**v0.36-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
 
@@ -16,17 +16,17 @@ Black Souls II Co-op — неофициальный мод, который по�
 - Начинать бой одному, если второй игрок дальше 5 клеток. Подойти к метке BATTLE и вступить посреди боя. Побег каждого игрока отдельный. У гостя отображается обычная анимация входа в бой.
 - Играть за отдельных персонажей, использовать свои предметы, экипировку и души.
 - Получать случайный лут с врагов отдельно. 40 проверенных находок на карте получает каждый, даже если их поднял только один игрок на другой локации (вне боя).
-- Вместе видеть диалоги и варианты ответов. Решение принимает хост.
+- Вместе видеть диалоги и варианты ответов. Решение принимает хост; быстрые последовательные выборы синхронизируются по порядку.
 - Сохранять общий прогресс отдельно от обычных сохранений.
 
 ### Скачать
 
-- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.35-alpha.zip)
+- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.36-alpha.zip)
 - [Загрузчик модов 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### Как начать играть?
 
-1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.35-alpha.zip) и распакуй его.
+1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.36-alpha.zip) и распакуй его.
 2. У каждого игрока должна быть своя копия игры. Сделай резервную копию и установи [загрузчик модов 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Запусти `Start-Coop.cmd`, выбери роль (хост или гость), укажи папку игры и установи мод.
 4. В том же запускаторе выбери «Запустить». Хост начинает игру, гость подключается по локальной сети или защищённой VPN.
@@ -35,7 +35,7 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Насколько мод готов?
 
-Уже пройдено 160 автоматических тестов. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать квесты и проверить полное прохождение. На разных картах можно вести отдельные бои (пока 32 проверенных боевых события гостя). На одной карте оба игрока могут начать разные бои в любом порядке, находясь дальше пяти клеток друг от друга. В отдельном бою гостя теперь работает обычная игровая гибель с потерей душ и возрождением; при ошибке сценария предусмотрен безопасный возврат. В совместном бою погибший игрок наблюдает до конца сражения; Штатный Raise возвращает его в бой. Если напарник победил, но не воскресил погибшего, тот возрождается у костра с потерей душ. Проверено также продолжение боя при свёрнутом окне обоих игроков. При общей гибели в проверенных боевых событиях оба игрока возрождаются отдельно с потерей своих душ. Вступление хоста в самостоятельный бой гостя ещё в разработке. Используй тестовые сохранения и не открывай игровой порт в Интернет.
+Уже пройдено 167 автоматических тестов. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать оставшиеся квесты и проверить полное прохождение. На карте 51 добавлены два последовательных этапа одной сюжетной цепочки. На разных картах можно вести отдельные бои (пока 32 проверенных боевых события гостя). На одной карте оба игрока могут начать разные бои в любом порядке, находясь дальше пяти клеток друг от друга. В отдельном бою гостя теперь работает обычная игровая гибель с потерей душ и возрождением; при ошибке сценария предусмотрен безопасный возврат. В совместном бою погибший игрок наблюдает до конца сражения; Штатный Raise возвращает его в бой. Если напарник победил, но не воскресил погибшего, тот возрождается у костра с потерей душ. Проверено также продолжение боя при свёрнутом окне обоих игроков. При общей гибели в проверенных боевых событиях оба игрока возрождаются отдельно с потерей своих душ. Вступление хоста в самостоятельный бой гостя ещё в разработке. Используй тестовые сохранения и не открывай игровой порт в Интернет.
 
 [Что нового в версиях](CHANGELOG.md#русский) · [Технические детали](TECHNICAL.md#русский)
 
@@ -55,17 +55,17 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 - Start a battle alone when the other player is more than 5 tiles away. Approach the BATTLE marker to join an ongoing fight. Each player can escape separately. The guest sees the original battle transition.
 - Play separate characters, with your own items, equipment and souls.
 - Get independent random enemy loot. Both players receive the 40 reviewed fixed map pickups, even on different maps (outside combat).
-- See the same dialogue and choices. The host confirms decisions.
+- See the same dialogue and choices. The host confirms decisions; rapid consecutive choices are synchronized in order.
 - Save shared co-op progress separately from ordinary saves.
 
 ### Downloads
 
-- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.35-alpha.zip)
+- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.36-alpha.zip)
 - [Mod loader 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### How to start
 
-1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.35-alpha.zip) and extract it.
+1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.36-alpha.zip) and extract it.
 2. Each player needs their own copy of the game. Back it up and install the [mod loader 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Double-click `Start-Coop.cmd`, select host or guest, choose your game folder and install.
 4. Choose Start in the same launcher. The host starts the game, then the guest joins via a local network or secure private VPN.
@@ -74,6 +74,6 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### How ready is it?
 
-160 automated tests have passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. Independent battles are experimental (32 reviewed guest battle events). On the same map, separated players can start different fights in either order (more than five tiles apart). The guest now runs the original defeat and respawn sequence in an independent battle, including loss of souls, with a safe fallback on script errors. During a shared fight, a dead player spectates while the living partner fights. Native Raise can revive them. If the partner wins without reviving them, the dead player respawns at their bonfire and loses souls. Both clients were tested continuing the fight while minimized. When both players are defeated in a reviewed encounter, each respawns separately and loses their own souls. Joining a guest-owned fight is still in development. Use disposable saves and do not expose the game port to the Internet.
+167 automated tests have passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. Two consecutive stages of a story chain on map 51 are now synchronized. Independent battles are experimental (32 reviewed guest battle events). On the same map, separated players can start different fights in either order (more than five tiles apart). The guest now runs the original defeat and respawn sequence in an independent battle, including loss of souls, with a safe fallback on script errors. During a shared fight, a dead player spectates while the living partner fights. Native Raise can revive them. If the partner wins without reviving them, the dead player respawns at their bonfire and loses souls. Both clients were tested continuing the fight while minimized. When both players are defeated in a reviewed encounter, each respawns separately and loses their own souls. Joining a guest-owned fight is still in development. Use disposable saves and do not expose the game port to the Internet.
 
 [Version history](CHANGELOG.md#english) · [Technical details](TECHNICAL.md#english)

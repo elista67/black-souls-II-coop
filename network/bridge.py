@@ -22,7 +22,7 @@ from progress_ipc import encode_progress,read_patch
 from event_ipc import read_report,read_batch,read_event_command,encode_event_status
 from guest_bag_ipc import read_bag_command,encode_bag
 from guest_character_ipc import read_character_command,encode_character,read_equip_command
-from dialogue_ipc import read_report as read_dialogue,encode_status as encode_dialogue,read_cursor
+from dialogue_ipc import read_report as read_dialogue,encode_status as encode_dialogue,read_cursor,read_decision
 import secrets
 from solo_ipc import read_solo_command,encode_solo
 
@@ -175,7 +175,19 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
     dialogue_out=folder/'dialogue-out.tsv'
     dialogue_in=folder/'dialogue-in.tsv'
     dialogue_cursor=folder/'dialogue-cursor.tsv'
-    if dialogue_enabled:write_atomic(dialogue_in,encode_dialogue('connecting',0))
+    dialogue_epoch=secrets.token_hex(8) if dialogue_enabled else None
+    if dialogue_enabled:
+        write_atomic(dialogue_in,encode_dialogue('connecting',0))
+        write_atomic(folder/'dialogue-session.tsv',dialogue_epoch+'\n')
+    def dialogue_decisions():
+        if not dialogue_epoch:return []
+        prefix=f'dialogue-decision-{dialogue_epoch}-'
+        rows=[]
+        for path in folder.glob(prefix+'*.tsv'):
+            seq=path.name[len(prefix):-4]
+            if seq.isascii() and seq.isdecimal() and 1<=len(seq)<=16 and 1<=int(seq)<=2**53-1:
+                rows.append((int(seq),path))
+        return sorted(rows,key=lambda row:row[0])
     character_file=folder/'guest-character-state.tsv'
     character_offer=folder/'guest-character-offer.tsv'
     character_update=folder/'guest-character-update.tsv'
@@ -231,20 +243,46 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
             except ProtocolError:
                 pass
             last_cursor=cursor
+        async def send_report(report):
+            nonlocal last
+            try:
+                await progress_request('dialogue_report',**report)
+                last=report['seq'];return True
+            except ProtocolError as exc:
+                if 'different map' in str(exc):return None
+                last=report['seq'];return False
         while True:
             if c.id==1:
-                cursor=read_cursor(dialogue_cursor)
-                if cursor and cursor!=last_cursor and cursor['seq']<=last:
-                    await send_cursor(cursor)
+                # Read live report before scanning decision files. The engine
+                # atomically publishes OK before replacing the live report;
+                # a newer snapshot cannot overtake an earlier committed OK.
                 report=read_dialogue(dialogue_out)
-                if report and report['seq']>last:
-                    try:
-                        await progress_request('dialogue_report',**report)
-                        last=report['seq']
-                    except ProtocolError as exc:
-                        if 'different map' not in str(exc):last=report['seq']
-                if cursor and cursor!=last_cursor and cursor['seq']==last:
-                    await send_cursor(cursor)
+                decisions=dialogue_decisions()
+                handled=False
+                for seq,path in decisions[:64]:
+                    decision=read_decision(path)
+                    if not decision or decision['report']['seq']!=seq or seq<last:
+                        path.unlink(missing_ok=True);continue
+                    accepted=True
+                    if seq>last:accepted=await send_report(decision['report'])
+                    if accepted is None:
+                        if report and report['seq']>seq and report['map_id']!=decision['report']['map_id']:
+                            path.unlink(missing_ok=True);continue
+                        handled=True;break
+                    if accepted:
+                        await send_cursor(decision['cursor'])
+                    path.unlink(missing_ok=True)
+                    # Keep each accepted decision visible for at least one
+                    # poll; recent server history protects older displayed UI.
+                    handled=True;break
+                if not handled:
+                    cursor=read_cursor(dialogue_cursor)
+                    if cursor and cursor!=last_cursor and cursor['seq']<=last:
+                        await send_cursor(cursor)
+                    if report and report['seq']>last:
+                        await send_report(report)
+                    if cursor and cursor!=last_cursor and cursor['seq']==last:
+                        await send_cursor(cursor)
             status=await progress_request('dialogue_status')
             write_atomic(dialogue_in,encode_dialogue('online',c.id,status))
             await asyncio.sleep(.12)
@@ -461,7 +499,10 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
         if progress_enabled:write_atomic(progress_file,encode_progress('offline',c.id or 0,-1,{}))
         if event_enabled:write_atomic(event_file,encode_event_status('offline',c.id or 0))
         if bag_enabled:write_atomic(bag_state_file,encode_bag('offline',c.id or 0))
-        if dialogue_enabled:write_atomic(dialogue_in,encode_dialogue('offline',c.id or 0))
+        if dialogue_enabled:
+            write_atomic(dialogue_in,encode_dialogue('offline',c.id or 0))
+            # Delete only this bridge epoch's own completed/pending outbox.
+            for _,path in dialogue_decisions():path.unlink(missing_ok=True)
         if character_enabled:write_atomic(character_file,encode_character('offline',c.id or 0))
         if solo_enabled:write_atomic(solo_file,encode_solo('offline',c.id or 0))
         if pending is not None:

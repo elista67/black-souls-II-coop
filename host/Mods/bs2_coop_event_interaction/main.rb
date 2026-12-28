@@ -9,6 +9,10 @@ module BS2CoopEventInteraction
   PICKUPS={[29,19]=>[[127,101,1],[126,9,1],[126,27,9],[126,28,9],[126,29,1]],[37,55]=>[[128,47,1],[128,26,1],[127,156,1]],[37,56]=>[[126,11,1]],[37,58]=>[[126,26,1]],[37,59]=>[[126,18,1]],[37,60]=>[[126,39,1]],[37,61]=>[[126,49,1]],[37,62]=>[[126,3,3]],[37,63]=>[[126,47,1]],[37,64]=>[[126,26,1]],[37,65]=>[[126,19,1]],[37,66]=>[[126,11,1]],[37,67]=>[[126,40,1]],[37,69]=>[[128,40,1]],[37,70]=>[[126,40,1]],[37,72]=>[[126,11,1]],[37,73]=>[[126,5,1]],[37,74]=>[[126,23,1]],[47,12]=>[[126,11,1]],[47,13]=>[[126,42,1]],[47,14]=>[[126,31,1]],[47,15]=>[[126,13,1]],[47,16]=>[[126,32,1]],[51,61]=>[[126,3,1]],[51,62]=>[[126,32,1]],[51,63]=>[[126,30,1]],[51,64]=>[[126,30,1]],[51,65]=>[[126,9,1]],[52,27]=>[[126,3,1]],[53,22]=>[[126,32,1]],[53,23]=>[[126,9,1]],[53,24]=>[[126,53,1],[126,56,1]],[53,25]=>[[126,5,1]],[53,26]=>[[126,18,5]],[53,27]=>[[126,37,1]],[53,28]=>[[126,11,1]],[53,29]=>[[126,3,1]],[53,57]=>[[126,15,1]],[53,59]=>[[126,46,1]],[53,60]=>[[128,43,1]]}
   QUEST_PAGES={[1,6]=>[[1,[250,101,401,123,0],[[123,['A',0]]]],[1,[250,101,401,123,0],[[123,['B',0]]]]],[101,5]=>[[0,[101,401,401,401,101,401,401,401,101,401,401,401,101,401,401,121,0],[[121,[51,51,0]]]]],[101,9]=>[[0,[101,401,401,101,401,401,401,401,101,401,401,401,121,0],[[121,[174,174,0]]]],[0,[101,401,401,401,101,401,401,401,101,401,401,101,401,401,401,123,0],[[123,['A',0]]]]],[101,15]=>[[0,[101,401,401,401,101,401,401,102,402,101,401,401,0,402,101,401,401,0,404,101,401,401,401,401,221,121,121,121,222,0],[[121,[501,501,1]],[121,[502,502,0]],[121,[174,174,0]]]]]}
   PICKUP_POSITIONS={[29,19]=>[1,8],[37,55]=>[60,40],[37,56]=>[55,61],[37,58]=>[16,59],[37,59]=>[12,57],[37,60]=>[21,39],[37,61]=>[42,40],[37,62]=>[10,24],[37,63]=>[25,29],[37,64]=>[45,25],[37,65]=>[62,26],[37,66]=>[34,25],[37,67]=>[56,11],[37,69]=>[38,8],[37,70]=>[15,8],[37,72]=>[9,10],[37,73]=>[22,8],[37,74]=>[7,33],[47,12]=>[21,4],[47,13]=>[21,16],[47,14]=>[2,5],[47,15]=>[1,17],[47,16]=>[7,23],[51,61]=>[16,44],[51,62]=>[22,44],[51,63]=>[15,17],[51,64]=>[5,31],[51,65]=>[23,25],[52,27]=>[16,37],[53,22]=>[5,68],[53,23]=>[43,70],[53,24]=>[51,49],[53,25]=>[49,69],[53,26]=>[22,46],[53,27]=>[26,53],[53,28]=>[31,65],[53,29]=>[22,56],[53,57]=>[53,24],[53,59]=>[28,59],[53,60]=>[27,53]}
+  STAGED_QUEST_PAGES={[51,95]=>[[0,[121,241,250,101,401,101,401,401,401,102,402,101,401,250,101,401,401,101,401,401,401,212,205,505,505,505,505,505,505,505,505,505,505,505,230,121,0,404,121,0],[[121,[7,7,0]],[121,[108,108,0]],[121,[7,7,1]]]]],[51,96]=>[[1,[205,505,505,212,121,0],[[121,[109,109,0]]]]],[51,97]=>[[1,[205,505,505,212,121,0],[[121,[109,109,0]]]]]}
+  QUEST_PAGES.merge!(STAGED_QUEST_PAGES)
+  STAGED_NPC_FADE=[[42,[200]],[15,[3]],[42,[150]],[15,[3]],[42,[100]],[15,[3]],[42,[50]],[15,[3]],[42,[0]],[39,[]],[37,[]],[0,[]]]
+  STAGED_NPC_REVEAL=[[42,[255]],[40,[]],[0,[]]]
   ALL_KEYS=(RULES.keys+DIALOGUES+TOUCHES+PICKUPS.keys+QUEST_PAGES.keys).uniq
   @pending=nil;@last_intent=nil;@counter=0
   @wait_battle_until=nil;@story_until=nil;@request_baseline=0
@@ -153,6 +157,46 @@ module BS2CoopEventInteraction
     flags=list.select{|c|[121,123].include?(c.code)}.map{|c|[c.code,c.parameters]}
     pages.any?{|t,expected,expected_flags|t==trigger && codes==expected && flags==expected_flags}
   end
+  # Staged quest pages are intentionally stricter than the legacy allowlist:
+  # matching codes alone would admit changed route targets or script commands.
+  def self.staged_quest_page?(e,map,id,list,trigger)
+    return false unless quest_page?(list,map,id,trigger)
+    page=e.instance_variable_get(:@page)
+    c=page.condition
+    first=id==95
+    prerequisite=first ? 107 : 108
+    return false unless c.switch1_valid && c.switch1_id==prerequisite &&
+      ![c.switch2_valid,c.variable_valid,c.self_switch_valid,c.item_valid,c.actor_valid].any?
+    return false unless $game_switches[prerequisite] && !$game_switches[109]
+    # Later active pages supersede these early stages, even if refresh is pending.
+    return false if $game_switches[14] || $game_variables[11]>=1
+    return false if first && ($game_switches[108] || $game_switches[15] || $game_self_switches[[map,id,'A']])
+    route_index=first ? 22 : 0
+    expected=first ? STAGED_NPC_FADE : STAGED_NPC_REVEAL
+    parameters=list[route_index].parameters
+    return false unless parameters.length==2 && parameters[0]==59
+    route=parameters[1]
+    return false unless route && !route.repeat && !route.skippable && route.wait &&
+      route.list.map{|cmd|[cmd.code,cmd.parameters]}==expected
+    expected[0...-1].each_with_index do |row,i|
+      embedded=list[route_index+i+1].parameters
+      return false unless embedded.length==1 && embedded[0] &&
+        [embedded[0].code,embedded[0].parameters]==row
+    end
+    return false unless list[first ? 21 : 3].parameters==[59,31,false]
+    if first
+      return false unless list.map{|cmd|cmd.indent}==([0]*11+[1]*26+[0]*3)
+      choice=list[9].parameters
+      return false unless choice.length==2 && choice[0].is_a?(Array) && choice[0].length==1 && choice[1]==0
+      return false unless list[10].parameters.length==2 && list[10].parameters[0]==0
+      return false unless list[34].parameters==[10]
+    else
+      return false unless list.all?{|cmd|cmd.indent==0}
+    end
+    true
+  rescue StandardError
+    false
+  end
   def self.event_kind(e,map,id)
     return nil unless e && !e.instance_variable_get(:@erased) && e.instance_variable_get(:@page)
     list=e.instance_variable_get(:@list)
@@ -166,7 +210,11 @@ module BS2CoopEventInteraction
     if trigger==0 && !$game_self_switches[[map,id,'A']] && pickup_list?(list,map,id)
       return :pickup
     end
-    return :quest if quest_page?(list,map,id,trigger)
+    if STAGED_QUEST_PAGES.has_key?([map,id])
+      return :quest if staged_quest_page?(e,map,id,list,trigger)
+    else
+      return :quest if quest_page?(list,map,id,trigger)
+    end
     codes=list.map{|c|c.code}
     if DIALOGUES.include?([map,id]) && trigger==0 && codes.include?(101) &&
       codes.all?{|v|[0,101,401,108,408,102,402,403,404].include?(v)}

@@ -108,7 +108,7 @@ module BS2CoopCheckpoint
     current=BS2Progress::RULES.keys.sort
     pickup_schema=current-BS2Progress::QUEST_KEYS
     legacy=pickup_schema.reject{|k|k.end_with?('.A') && BS2CoopEventInteraction::PICKUPS.has_key?(BS2Progress::RULES[k][0,2])}
-    return false unless [current,pickup_schema,legacy].include?(values.keys.sort)
+    return false unless [current,current-BS2Progress::STAGED_QUEST_KEYS,pickup_schema,legacy].include?(values.keys.sort)
     $data_actors[id]=definition
     DataManager.extract_save_contents(data[:contents])
     actor=$game_actors[id]
