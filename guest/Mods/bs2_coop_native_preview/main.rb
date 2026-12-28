@@ -700,6 +700,34 @@ class Scene_CoopGuestPreview < Scene_Base
 end
 if defined?(Scene_Map) && Scene_Map.method_defined?(:update)
   class Scene_Map
+    # Match the native map-to-battle visual transition without invoking
+    # BattleManager (the authoritative battle exists in the other client).
+    alias_method :bs2_native_preview_orig_pre_terminate,:pre_terminate
+    def pre_terminate
+      bs2_native_preview_orig_pre_terminate
+      return unless SceneManager.scene_is?(Scene_CoopGuestPreview)
+      begin
+        Graphics.update
+        Graphics.freeze
+        @spriteset.dispose_characters if @spriteset
+        Sound.play_battle_start
+      rescue StandardError=>e
+        BS2CoopNativePreview.log('NATIVE_ENTRY_PREP_ERROR',e.class,e.message)
+      end
+    end
+    alias_method :bs2_native_preview_orig_map_terminate,:terminate
+    def terminate
+      entering=SceneManager.scene_is?(Scene_CoopGuestPreview)
+      bs2_native_preview_orig_map_terminate
+      return unless entering
+      begin
+        perform_battle_transition
+        BS2CoopNativePreview.log('NATIVE_ENTRY_TRANSITION')
+      rescue StandardError=>e
+        BS2CoopNativePreview.log('NATIVE_ENTRY_TRANSITION_ERROR',e.class,e.message)
+        Graphics.freeze
+      end
+    end
     alias_method :bs2_native_preview_orig_update,:update
     def update(*args,&block)
       result=bs2_native_preview_orig_update(*args,&block)

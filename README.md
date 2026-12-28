@@ -1,6 +1,6 @@
 # Black Souls II Co-op
 
-**v0.26-alpha** · [Русский](#русский) · [English](#english)
+**v0.27-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
 
@@ -13,7 +13,7 @@ Black Souls II Co-op — неофициальный мод, который по�
 ### Что уже можно делать
 
 - Ходить по разным картам или вместе сражаться с противниками. F8 включает следование за хостом по желанию; метка справа сверху показывает ON/OFF.
-- Начинать бой одному, если второй игрок дальше 5 клеток. Подойти к метке BATTLE и вступить посреди боя. Побег каждого игрока отдельный.
+- Начинать бой одному, если второй игрок дальше 5 клеток. Подойти к метке BATTLE и вступить посреди боя. Побег каждого игрока отдельный. У гостя отображается обычная анимация входа в бой.
 - Играть за отдельных персонажей, использовать свои предметы, экипировку и души.
 - Получать случайный лут с врагов отдельно. Предметы с карты получает каждый, даже если их поднял только один игрок.
 - Вместе видеть диалоги и варианты ответов. Решение принимает хост.
@@ -52,7 +52,7 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 ### What's working
 
 - Explore separate maps or fight enemies together. F8 toggles optional host following; the upper-right indicator shows ON/OFF.
-- Start a battle alone when the other player is more than 5 tiles away. Approach the BATTLE marker to join an ongoing fight. Each player can escape separately.
+- Start a battle alone when the other player is more than 5 tiles away. Approach the BATTLE marker to join an ongoing fight. Each player can escape separately. The guest sees the original battle transition.
 - Play separate characters, with your own items, equipment and souls.
 - Get independent random enemy loot. Both players get fixed map pickups, even if only one collects them.
 - See the same dialogue and choices. The host confirms decisions.

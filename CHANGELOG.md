@@ -4,6 +4,10 @@
 
 ## Русский
 
+### v0.27-alpha
+- У гостя при входе и повторном вступлении в бой воспроизводится штатная анимация перехода оригинальной игры. Используются только локальные ресурсы игры; боевую логику не меняли.
+- В реальном движке проверены два перехода карта → бой → карта подряд, а также восстановление обычного состояния гостя. 103 автоматических теста прошли.
+
 ### v0.26-alpha
 - Радиус совместного боя — 5 клеток. Дальний игрок остаётся на карте, может подойти к метке BATTLE и вступить в уже начавшийся бой. Проверено ручное вступление гостя и повторное вступление хоста после побега, а также обе стороны в реальном ATB-движке.
 - Раздельный побег для обоих игроков: неудачный побег не завершает бой, успешный выводит только одного. Награду получает оставшийся участник; сбежавший игрок может ходить по текущей карте и снова вступить после выхода из радиуса.
@@ -36,6 +40,10 @@
 ---
 
 ## English
+
+### v0.27-alpha
+- The guest now sees the original game's battle-entry animation when joining and rejoining a fight. Only local game resources are used; combat logic is unchanged.
+- Two consecutive map → fight → map transitions and restoration of guest world state were verified in the real engine. All 103 automated tests passed.
 
 ### v0.26-alpha
 - Five-tile co-op battle radius. A distant player stays on the map, approaches the BATTLE marker and joins an ongoing fight. Manual guest joining and host rejoining after escape verified, plus both directions in the actual ATB engine.
