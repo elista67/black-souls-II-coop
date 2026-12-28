@@ -315,6 +315,7 @@ module BS2CoopEventInteraction
     end
   end
   def self.tick
+    return if defined?(BS2CoopHostDeath) && BS2CoopHostDeath.running?
     check_receipt
     d=state
     return unless d

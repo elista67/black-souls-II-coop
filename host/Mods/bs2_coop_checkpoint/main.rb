@@ -20,6 +20,7 @@ module BS2CoopCheckpoint
     gen.is_a?(String) && gen=~/\Acoop-[0-9]{14}-[0-9]{8}\z/
   end
   def self.save
+    return nil if defined?(BS2CoopHostDeath) && BS2CoopHostDeath.busy?
     return nil if defined?(BS2CoopSolo) && BS2CoopSolo.host_locked?
     dir=directory
     return nil unless dir && defined?(BS2Progress) && BS2Progress.safe_map? &&

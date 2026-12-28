@@ -55,6 +55,7 @@ module BS2CoopInputView
   end
   def self.send_choice(state,choice)
     return false if @pending || state[:paused] || state[:phase]!='waiting'
+    return false if defined?(BS2CoopNativePreview) && !BS2CoopNativePreview.guest_input_alive?(state[:actor])
     @counter+=1
     req='G'+Time.now.to_i.to_s+rand(1000000).to_s+@counter.to_s
     row=[req,'battle_input_choose',state[:id],choice[0],choice[1],choice[2]].join("\t")+"\n"

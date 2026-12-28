@@ -84,6 +84,7 @@ module BS2CoopHostAttack
   end
   def self.observe_stats
     return unless @active && !@disabled
+    cancel_candidate('actor defeated') if @candidate && !actor_can_input?(@candidate[:actor])
     actors=$game_party.battle_members.first(4).map{|a|stat_row(a,'actor')}
     enemies=$game_troop.members.first(8).map{|e|stat_row(e,'enemy')}
     observe(:stats,['stats',actors.empty? ? '-' : actors.join('|'),enemies.empty? ? '-' : enemies.join('|')])
@@ -178,10 +179,22 @@ module BS2CoopHostAttack
     return [-1] if (scope==8 && !alive.empty?) || (scope==10 && !dead.empty?)
     []
   end
+  def self.host_spectating?
+    return false unless defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.battle_active? && BS2CoopGuestSlot.participating? && !BS2CoopGuestSlot.host_left?
+    actors=$game_party.battle_members.reject{|a|a.id==BS2CoopGuestSlot.guest_id}
+    guest=$game_actors[BS2CoopGuestSlot.guest_id]
+    guest && guest.alive? && guest.hp>0 && !actors.empty? && actors.none?{|a|a.alive? && a.hp>0}
+  end
+  def self.actor_can_input?(actor)
+    actor && actor.alive? && actor.hp>0
+  end
+  def self.target_signature
+    [$game_party.battle_members.map{|a|[a.id,a.index,a.alive?]},$game_troop.members.map{|e|[e.index,e.alive?]}]
+  end
   def self.capture(scene)
     return unless @active && !@disabled && @candidate.nil?
     actor=BattleManager.actor
-    return unless actor && actor.respond_to?(:id) && actor.id>0 && actor.input
+    return unless actor_can_input?(actor) && actor.respond_to?(:id) && actor.id>0 && actor.input
     return unless defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id==actor.id
     skill=actor.attack_skill_id
     item=$data_skills[skill]
@@ -213,7 +226,7 @@ module BS2CoopHostAttack
         counts[v.id]=qty
       end
     end
-    @candidate={:scene=>scene,:actor=>actor,:id=>actor.id,:action=>actor.input,:old_item=>actor.input.item,:skill=>skill,:targets=>targets,:guard=>guard,:options=>options,:counts=>counts}
+    @candidate={:scene=>scene,:actor=>actor,:id=>actor.id,:action=>actor.input,:old_item=>actor.input.item,:skill=>skill,:targets=>targets,:guard=>guard,:options=>options,:counts=>counts,:targets_signature=>target_signature}
     @current_request=nil
     @opened=false
     @opened_at=nil
@@ -284,7 +297,7 @@ module BS2CoopHostAttack
   end
   def self.valid_candidate?(scene)
     a=@candidate
-    a && a[:scene].equal?(scene) && BattleManager.actor.equal?(a[:actor]) && a[:actor].input.equal?(a[:action]) && a[:action].item.equal?(a[:old_item])
+    a && actor_can_input?(a[:actor]) && a[:scene].equal?(scene) && BattleManager.actor.equal?(a[:actor]) && a[:actor].input.equal?(a[:action]) && a[:action].item.equal?(a[:old_item])
   rescue StandardError
     false
   end
@@ -303,11 +316,34 @@ module BS2CoopHostAttack
     @current_request=nil
     @current_request=nil
   end
+  # Native ATB waits on the active actor's command window. Canceling the
+  # remote request alone leaves it waiting forever if that actor dies.
+  def self.release_dead_actor_input(scene)
+    return false unless @active && defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.participating?
+    actor=BattleManager.actor
+    return false unless actor && actor.dead? && $game_party.battle_members.any?{|a|a.alive?}
+    windows=[:@actor_command_window,:@party_command_window,:@skill_window,:@item_window,:@actor_window,:@enemy_window].map{|iv|scene.instance_variable_get(iv)}.compact
+    return false unless windows.any?{|w|w.active}
+    cancel_candidate('actor defeated') if @candidate
+    actor.clear_actions
+    windows.each{|w|w.deactivate;w.close}
+    BattleManager.clear_actor
+    scene.send(:refresh_status)
+    log('DEAD_INPUT_RELEASE',actor.id)
+    scene.send(:start_party_command_selection)
+    true
+  end
   def self.tick(scene)
     pump
+    return if release_dead_actor_input(scene)
     return unless @active && @started && @candidate && !@disabled
-    return cancel_candidate('host manual fallback') if Input.trigger?(:F7)
+    return cancel_candidate('host manual fallback') if Input.trigger?(:F7) && !host_spectating?
     return cancel_candidate('actor changed') unless valid_candidate?(scene)
+    if @candidate[:targets_signature]!=target_signature
+      cancel_candidate('target roster changed')
+      capture(scene)
+      return
+    end
     return cancel_candidate('guest offline') unless host_online?
     unless @current_request
       return if @pending || !@queue.empty?
@@ -444,7 +480,38 @@ if defined?(Scene_Battle) && Scene_Battle.method_defined?(:start_actor_command_s
     def update(*args,&block)
       result=bs2_host_attack_orig_update(*args,&block)
       BS2CoopHostAttack.tick(self)
+      bs2_update_spectator_notice
       result
+    end
+    def bs2_update_spectator_notice
+      if BS2CoopHostAttack.host_spectating?
+        return if @bs2_spectator_notice
+        @bs2_spectator_notice=Sprite.new
+        b=Bitmap.new([Graphics.width-16,280].min,28)
+        @bs2_spectator_notice.bitmap=b;@bs2_spectator_notice.x=8;@bs2_spectator_notice.y=8;@bs2_spectator_notice.z=500
+        b.fill_rect(0,0,b.width,b.height,Color.new(0,0,0,185));b.font.size=16
+        b.draw_text(0,0,b.width,b.height,'Spectating - wait for revival',1)
+        BS2CoopHostAttack.log('HOST_SPECTATING')
+      elsif @bs2_spectator_notice
+        bs2_dispose_spectator_notice
+        BS2CoopHostAttack.log('HOST_SPECTATING_END')
+      end
+    rescue StandardError=>e
+      BS2CoopHostAttack.log('SPECTATOR_NOTICE_ERROR',e.class,e.message)
+    end
+    def bs2_dispose_spectator_notice
+      if @bs2_spectator_notice && !@bs2_spectator_notice.disposed?
+        @bs2_spectator_notice.bitmap.dispose if @bs2_spectator_notice.bitmap && !@bs2_spectator_notice.bitmap.disposed?
+        @bs2_spectator_notice.dispose
+      end
+      @bs2_spectator_notice=nil
+    end
+    if method_defined?(:terminate)
+      alias_method :bs2_spectator_orig_terminate,:terminate
+      def terminate(*args,&block)
+        bs2_dispose_spectator_notice
+        bs2_spectator_orig_terminate(*args,&block)
+      end
     end
     def execute_action(*args,&block)
       subject=@subject
@@ -472,7 +539,10 @@ if defined?(Window_ActorCommand)
       Window_ActorCommand.class_eval do
         alias_method original,method
         define_method(method) do |*args,&block|
-          return if BS2CoopHostAttack.waiting_for_guest?
+          actor=BattleManager.actor
+          return if BS2CoopHostAttack.waiting_for_guest? || (actor && !BS2CoopHostAttack.actor_can_input?(actor))
+          # A dead host cannot commandeer the living guest while connected.
+          return if actor && actor.id==BS2CoopGuestSlot.guest_id && BS2CoopHostAttack.host_spectating? && BS2CoopHostAttack.host_online?
           send(original,*args,&block)
         end
       end
@@ -481,3 +551,99 @@ if defined?(Window_ActorCommand)
   BS2CoopHostAttack.log('GUEST_INPUT_LOCK installed')
 end
 
+
+# Host fell in a shared battle that the guest won. The original engine
+# revives to 1 HP on native battle end; defer the normal local death event
+# until the original victory branch has completed on the map.
+module BS2CoopHostDeath
+  @pending=nil
+  def self.busy?;!!@pending;end
+  def self.running?;@pending && @pending[:running];end
+  def self.log(*v);BS2CoopHostAttack.log(*v);end
+  def self.capture_before_end(result)
+    return unless result==0 && !@pending && BS2CoopGuestSlot.battle_active? && BS2CoopGuestSlot.participating? && !BS2CoopGuestSlot.host_left?
+    guest_id=BS2CoopGuestSlot.guest_id;guest=$game_actors[guest_id]
+    locals=$game_party.battle_members.reject{|a|a.id==guest_id}
+    return unless guest && guest.alive? && !locals.empty? && locals.all?{|a|a.dead?}
+    @pending={:guest=>guest_id,:host=>locals.first.id,:running=>false}
+    log('HOST_DEATH_DEFERRED',locals.first.id,guest_id)
+  end
+  def self.try_start
+    p=@pending
+    return unless p && !p[:running] && !$game_party.in_battle && BS2Progress.safe_map?
+    common=$data_common_events[11]
+    actor=$game_party.leader
+    raise 'native death unavailable' unless common && common.list && actor && actor.id==p[:host]
+    p[:before]=Marshal.dump(DataManager.make_save_contents)
+    p[:host_char]=BS2CoopGuestCharacter.capture(actor,actor.id)
+    p[:gold]=$game_party.gold
+    p[:guest_char]=BS2CoopGuestCharacter.export
+    p[:guest_bag]=BS2CoopGuestInventory.export
+    raise 'guest state unavailable' unless p[:guest_char] && p[:guest_bag]
+    p[:flags]=BS2Progress::RULES.values.map{|parts|[parts,BS2Progress.local_value(parts)]}
+    p[:map]=$game_map.map_id
+    p[:running]=true
+    # The guest is not part of this local death event; retain its actual
+    # synthetic actor in memory and restore party membership afterward.
+    $game_party.remove_actor(p[:guest])
+    $game_map.interpreter.setup(common.list,0)
+    log('HOST_NATIVE_DEATH_SEQUENCE_START',p[:map],p[:gold])
+  rescue StandardError=>e
+    recover(e)
+  end
+  def self.try_finish
+    p=@pending
+    return unless p && p[:running] && BS2Progress.safe_map?
+    actor=$game_party.leader
+    actual=actor && BS2CoopGuestCharacter.capture(actor,actor.id)
+    old=p[:host_char]
+    raise 'unsupported host death changes' unless actual && actual[:template]==old[:template] && actual[:class_id]==old[:class_id] && actual[:level]==old[:level] && actual[:exp]==old[:exp] && actual[:equips]==old[:equips] && actual[:hp]>0 && $game_party.gold<=p[:gold]
+    $game_party.add_actor(p[:guest]) unless $game_party.all_members.any?{|a|a.id==p[:guest]}
+    raise 'guest state changed in host death' unless BS2CoopGuestCharacter.export==p[:guest_char] && BS2CoopGuestInventory.export==p[:guest_bag]
+    # The shared world already completed the fight. Local death must not
+    # revert its shared victory or other reviewed shared event flags.
+    p[:flags].each{|parts,value|BS2Progress.set_local(parts,value) if BS2Progress.valid_value?(parts,value) && BS2Progress.local_value(parts)!=value}
+    log('HOST_NATIVE_DEATH_SEQUENCE_DONE',p[:map],$game_map.map_id,actor.hp,$game_party.gold)
+    @pending=nil
+  rescue StandardError=>e
+    recover(e)
+  end
+  def self.recover(error)
+    p=@pending
+    return false unless p
+    if p[:before]
+      DataManager.extract_save_contents(Marshal.load(p[:before]))
+      $game_message=Game_Message.new;$game_temp=Game_Temp.new
+      BS2CoopGuestInventory.import_checkpoint(p[:guest_bag]) if p[:guest_bag]
+      SceneManager.goto(Scene_Map)
+    end
+    log('HOST_NATIVE_DEATH_RECOVERED',error.class,error.message)
+    @pending=nil
+    true
+  rescue StandardError=>e
+    log('HOST_NATIVE_DEATH_RECOVERY_ERROR',e.class,e.message)
+    false
+  end
+end
+if defined?(BattleManager)
+  class << BattleManager
+    alias_method :bs2_host_death_orig_end,:battle_end
+    def battle_end(result,*args,&block)
+      BS2CoopHostDeath.capture_before_end(result)
+      bs2_host_death_orig_end(result,*args,&block)
+    end
+  end
+end
+if defined?(Scene_Map)
+  class Scene_Map
+    alias_method :bs2_host_death_orig_update,:update
+    def update(*args,&block)
+      BS2CoopHostDeath.try_start unless BS2CoopHostDeath.running?
+      r=bs2_host_death_orig_update(*args,&block)
+      BS2CoopHostDeath.try_finish if SceneManager.scene_is?(Scene_Map)
+      r
+    rescue StandardError=>e
+      raise unless BS2CoopHostDeath.running? && BS2CoopHostDeath.recover(e)
+    end
+  end
+end

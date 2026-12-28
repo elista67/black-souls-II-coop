@@ -4,6 +4,11 @@
 
 ## Русский
 
+### v0.34-alpha
+- Погибший игрок остаётся в совместной битве наблюдателем, а живой продолжает сражение. Исправлено зависание ATB на ходе погибшего, обновление целей и отображение доступных навыков. Оригинальный Raise работает в обе стороны; после воскрешения игрок снова может атаковать.
+- Если напарник победил без воскрешения, погибший возрождается у собственного костра с потерей душ. Состояние живого игрока и его награда сохраняются. Гостевое возрождение подтверждается обоими клиентами с проверкой штатного пополнения предметов и откатом при отмене. Успешный Raise не вызывает повторную смерть.
+- Проверены реальные бои с непрерывно свёрнутым окном гостя и хоста, включая воскрешение, атаку и завершение синхронизации. 147 автоматических тестов. При гибели обоих оригинальное поражение работает, полный сценарий возрождения гостя ещё в разработке.
+
 ### v0.33-alpha
 - На одной карте гость теперь может начать отдельный бой первым, если игроки находятся дальше пяти клеток. Хост может начать другой бой, но не с тем же противником.
 - В реальном движке проверены оба порядка начала боя, защита от дубля и восстановление после отмены гибели гостя. 128 автоматических тестов. Вступление хоста в уже начатый бой гостя пока не поддерживается.
@@ -69,6 +74,11 @@
 ---
 
 ## English
+
+### v0.34-alpha
+- A defeated participant remains in the shared battle as a spectator while their partner continues. Fixed ATB waiting on a dead actor, dynamic target offers and the guest skill list. Native Raise works both directions and the revived player can attack again.
+- If the partner wins without revival, the defeated player respawns at their own bonfire and loses souls. The survivor retains their state and reward. Guest recovery is committed and acknowledged by both clients with reviewed native item refill and pre-commit rollback. Successful Raise does not trigger a second death.
+- Real battles verified with continuously minimized guest and host windows, including revival, attack and settlement. 147 automated tests passed. Native whole-party defeat works; full guest respawn for this case remains in development.
 
 ### v0.33-alpha
 - On the same map, the guest may start an independent fight first when the players are more than five tiles apart. The host can start a different encounter, but not the same enemy.

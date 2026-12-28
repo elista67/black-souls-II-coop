@@ -9,21 +9,27 @@ from expanded_progress_rules import EVENT_TROOPS
 # Numeric metadata for reviewed pages. The map-37 groups depend on a scoped
 # host encounter tier; do not copy the host's raw story switches/variables.
 SOLO_EVENTS=dict(EVENT_TROOPS)
+DEATH_ACTIVE_TTL=240
 
 class SoloBattle:
     def __init__(self,clock=monotonic):
-        self.clock=clock;self.record=None;self.last_id=0;self.last_result=None;self.tier=-1
+        self.clock=clock;self.record=None;self.last_id=0;self.last_result=None;self.tier=-1;self.last_death_battle_seq=0
     def current(self):
-        if self.record and self.record['phase']=='requested' and self.clock()-self.record['created']>25:
-            self._clear('cancelled')
+        if self.record:
+            phase=self.record['phase']
+            elapsed=self.clock()-self.record['created']
+            if (phase=='requested' and elapsed>25) or (phase=='active' and self.record.get('kind')=='death' and elapsed>DEATH_ACTIVE_TTL):
+                self._clear('cancelled')
         return self.record
     def locked(self):return self.current() is not None
     def combat_locked(self):
         r=self.current();return bool(r and r['phase'] in ('active','finished'))
     def flag(self):
-        r=self.current();return f"ss.{r['map_id']}.{r['event_id']}.D" if r else None
+        r=self.current();return f"ss.{r['map_id']}.{r['event_id']}.D" if r and r.get('kind')!='death' else None
     def _clear(self,outcome):
-        r=self.record;self.last_result={'id':r['id'],'outcome':outcome};self.record=None
+        r=self.record;self.last_result={'id':r['id'],'outcome':outcome}
+        if r.get('kind')=='death':self.last_result.update(kind='death',battle_seq=r['battle_seq'],bag_revision=r['bag_revision'],character_revision=r['character_revision'])
+        self.record=None
     def _record(self,slot,msg,phase,required_slot):
         r=self.current()
         if slot!=required_slot or not r or r['phase']!=phase or not integer(msg.get('lease_id'),r['id'],r['id']):raise CommandError('invalid solo lease or owner')
@@ -74,6 +80,57 @@ class SoloBattle:
         if not session.guest_bag.bag or not session.guest_character.value or not integer(br,1,session.guest_bag.revision) or not integer(cr,1,session.guest_character.revision):raise CommandError('guest state not synchronized')
         self.last_id+=1;self.record=dict(id=self.last_id,phase='requested',map_id=m,event_id=e,troop=t,bag_revision=br,character_revision=cr,created=self.clock(),battle_result=-1,basis=basis)
         return True
+    def _shared_end_state(self,slot,msg,session,dead):
+        # The host captured pre-end life state before native victory cleanup,
+        # then synchronized the final runtime clone and separate reward bag.
+        if slot!=1 or self.locked() or session.online()!={1,2}:raise CommandError('shared death reservation unavailable')
+        if type(msg.get('pre_end_dead')) is not bool or msg['pre_end_dead'] is not dead:
+            raise CommandError('explicit native pre-end life proof required')
+        observed=session.observed_battle
+        seq,actor=msg.get('battle_seq'),msg.get('guest_actor')
+        if (observed.state!='ended' or observed.result!=0 or observed.host_left or
+                not integer(seq,observed.seq,observed.seq) or seq<=self.last_death_battle_seq or
+                not integer(actor,1,999999) or actor!=observed.guest_actor):
+            raise CommandError('shared death must reference current unconsumed shared victory')
+        rows=(observed.stats or {}).get('actors',[])
+        guest_rows=[row for row in rows if row[0]==actor]
+        host_rows=[row for row in rows if row[0]!=actor]
+        if len(guest_rows)!=1 or (guest_rows[0][2]==0) is not dead or not host_rows or (dead and not any(row[2]>0 for row in host_rows)):
+            raise CommandError('no matching native guest life proof and shared host roster at battle end')
+        br,cr=msg.get('bag_revision'),msg.get('character_revision')
+        if (session.guest_bag.bag is None or session.guest_character.value is None or
+                not integer(br,session.guest_bag.revision,session.guest_bag.revision) or
+                not integer(cr,session.guest_character.revision,session.guest_character.revision) or
+                session.guest_character._pending() or session.event_intents.snapshot() or not self._not_shared(session)):
+            raise CommandError('final shared guest state not synchronized')
+        hp=session.guest_character.value['hp']
+        # Actual RGSS3 victory evidence: pre-end HP0 becomes HP1 in native
+        # battle_end. It is not in-fight Raise; still run original common 11.
+        if (dead and hp not in (0,1)) or (not dead and hp<=0):
+            raise CommandError('final native guest life state does not match proof')
+        return seq,br,cr
+
+    def death_start(self,slot,msg,session):
+        seq,br,cr=self._shared_end_state(slot,msg,session,True)
+        self.last_id+=1;self.last_death_battle_seq=seq
+        self.record=dict(id=self.last_id,kind='death',phase='active',battle_seq=seq,
+                         map_id=0,event_id=0,troop=0,bag_revision=br,character_revision=cr,
+                         created=self.clock(),battle_result=-1,host_applied=False)
+        return True
+
+    def death_release(self,slot,msg,session):
+        seq,br,cr=self._shared_end_state(slot,msg,session,False)
+        if not session.observed_battle.actor_death_seq.get(msg['guest_actor'],0):
+            raise CommandError('guest has no prior observed death to release')
+        self.last_id+=1;self.last_death_battle_seq=seq
+        # No-op state reservation: no native death or revision change. Keep
+        # exact final revisions locked until the guest sees/imports them;
+        # otherwise a new battle could overtake a stale dead preview.
+        self.record=dict(id=self.last_id,kind='death',phase='finished',battle_seq=seq,
+                         map_id=0,event_id=0,troop=0,bag_revision=br,character_revision=cr,
+                         created=self.clock(),battle_result=-1,host_applied=True)
+        return True
+
     def approve(self,slot,msg,session):
         r=self._record(slot,msg,'requested',1)
         if type(msg.get('accepted')) is not bool:raise CommandError('invalid solo approval')
@@ -85,6 +142,8 @@ class SoloBattle:
         result=msg.get('result')
         if not integer(result,0,2):raise CommandError('invalid native battle result')
         bag=validate_bag(msg.get('bag'));char=validate_character(msg.get('character'));old=session.guest_character.value
+        if r.get('kind')=='death':
+            return self._finish_death(r,result,bag,char,session)
         if char['template']!=old['template'] or char['class_id']!=old['class_id'] or char['equips']!=old['equips'] or char['level']<old['level'] or char['exp']<old['exp']:raise CommandError('guest identity or equipment changed in solo battle')
         if result!=0 and (char['exp']!=old['exp'] or char['level']!=old['level'] or bag['gold']>session.guest_bag.bag['gold']):raise CommandError('reward with no victory')
         if session.guest_bag.revision!=r['bag_revision'] or session.guest_character.revision!=r['character_revision'] or session.progress.values.get(self.flag()) is True:raise CommandError('solo state changed unexpectedly')
@@ -94,15 +153,56 @@ class SoloBattle:
         session.guest_character.value=char;session.guest_character.revision+=1
         r.update(phase='finished',battle_result=result,bag_revision=session.guest_bag.revision,character_revision=session.guest_character.revision)
         return True
+    def _finish_death(self,r,result,bag,char,session):
+        old=session.guest_character.value;old_bag=session.guest_bag.bag
+        if (session.online()!={1,2} or session.guest_bag.revision!=r['bag_revision'] or
+                session.guest_character.revision!=r['character_revision'] or old['hp'] not in (0,1)):
+            raise CommandError('reserved death state changed unexpectedly')
+        if result!=2 or char['hp']<=0:raise CommandError('death settlement requires native recovery')
+        if any(char[k]!=old[k] for k in ('template','class_id','level','exp','equips')):
+            raise CommandError('death settlement cannot change identity, equipment or experience')
+        counts={(kind,item):qty for kind,item,qty in old_bag['entries']}
+        if bag['gold']>old_bag['gold']:
+            raise CommandError('death settlement cannot award souls')
+        for kind,item,qty in bag['entries']:
+            old_qty=counts.get((kind,item),0)
+            if qty<=old_qty:continue
+            # Reviewed native common event 11: refill items 1/2 from local
+            # capacity variables and grant exactly one item 17. Native
+            # ordinary inventory cap is 99; never allow other item gains.
+            refill=kind=='item' and item in (1,2) and qty<=99
+            death_item=kind=='item' and item==17 and qty<=min(old_qty+1,99)
+            if not (refill or death_item):
+                raise CommandError('death settlement cannot award unreviewed items')
+        # All checks succeeded. Atomic in-memory commit under Session.lock.
+        # Unlike encounter victory, there is no shared progress flag write.
+        session.guest_bag.bag=bag;session.guest_bag.revision+=1
+        session.guest_character.value=char;session.guest_character.revision+=1
+        r.update(phase='finished',battle_result=2,bag_revision=session.guest_bag.revision,character_revision=session.guest_character.revision)
+        return True
+
     def ack(self,slot,msg):
-        self._record(slot,msg,'finished',1);self._clear('applied');return True
+        r=self._record(slot,msg,'finished',1)
+        if r.get('kind')=='death':
+            if r['host_applied']:return False
+            r['host_applied']=True
+        else:self._clear('applied')
+        return True
+
+    def death_ack(self,slot,msg):
+        r=self._record(slot,msg,'finished',2)
+        if (r.get('kind')!='death' or not r['host_applied'] or
+                not integer(msg.get('bag_revision'),r['bag_revision'],r['bag_revision']) or
+                not integer(msg.get('character_revision'),r['character_revision'],r['character_revision'])):
+            raise CommandError('death state is not committed and imported')
+        self._clear('not_needed' if r['battle_result']==-1 else 'applied');return True
     def cancel(self,slot,msg):
         r=self.current()
-        if slot!=2 or not r or r['phase'] not in ('requested','active') or not integer(msg.get('lease_id'),r['id'],r['id']):raise CommandError('cannot cancel solo lease')
+        if not r or (slot!=2 and not (slot==1 and r.get('kind')=='death')) or r['phase'] not in ('requested','active') or not integer(msg.get('lease_id'),r['id'],r['id']):raise CommandError('cannot cancel solo lease')
         self._clear('cancelled');return True
     def disconnect(self,slot):
         r=self.current()
-        if r and r['phase'] in ('requested','active') and slot==2:self._clear('cancelled')
+        if r and r['phase'] in ('requested','active') and (slot==2 or slot==1 and r.get('kind')=='death'):self._clear('cancelled')
     def snapshot(self):
         r=self.current()
         return {'type':'solo_status','lease':{k:v for k,v in r.items() if k not in ('created','basis')} if r else None,'result':self.last_result,'tier':self.tier}

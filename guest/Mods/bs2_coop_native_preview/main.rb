@@ -70,6 +70,11 @@ module BS2CoopNativePreview
     end
     {:seq=>obs[0][3].to_i,:troop=>troop,:actors=>actors,:enemies=>enemies,:participation=>meta,:escape=>escape,:bgm=>cue}
   end
+  def self.guest_input_alive?(id)
+    snap=snapshot;meta=snap && snap[:participation]
+    row=snap && snap[:actors].find{|a|a[0]==id}
+    !!(row && row[2]>0 && (!meta || meta[:guest]==id))
+  end
   def self.enter(auto=false)
     return if defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
     snap=snapshot
@@ -184,6 +189,11 @@ class Scene_CoopGuestPreview < Scene_Base
     battler.instance_variable_set(:@bs2_preview_mhp,row[3])
     battler.instance_variable_set(:@bs2_preview_mmp,row[5])
     battler.instance_variable_set(:@hp,row[2])
+    states=battler.instance_variable_get(:@states)
+    if states.is_a?(Array) && battler.respond_to?(:death_state_id)
+      death=battler.death_state_id
+      if row[2]==0;states.push(death) unless states.include?(death);else;states.delete(death);end
+    end
     battler.instance_variable_set(:@mp,row[4])
     battler.instance_variable_set(:@tp,row[6])
     if defined?(ATB::MAX_AP)
@@ -283,6 +293,33 @@ class Scene_CoopGuestPreview < Scene_Base
   rescue StandardError
     @native_command=nil
   end
+  def update_spectator_notice(snap)
+    meta=snap && snap[:participation]
+    row=meta && snap[:actors].find{|a|a[0]==meta[:guest]}
+    return unless row
+    if row[2]==0
+      @native_deferred=nil
+      close_native_command if @native_command || @native_input_request
+      unless @spectator_notice
+        @spectator_notice=Sprite.new
+        b=Bitmap.new([Graphics.width-16,280].min,28)
+        @spectator_notice.bitmap=b;@spectator_notice.x=8;@spectator_notice.y=8;@spectator_notice.z=500
+        b.fill_rect(0,0,b.width,b.height,Color.new(0,0,0,185));b.font.size=16
+        b.draw_text(0,0,b.width,b.height,'Spectating - wait for revival',1)
+        BS2CoopNativePreview.log('GUEST_SPECTATING',meta[:guest])
+      end
+    elsif @spectator_notice
+      dispose_spectator_notice
+      BS2CoopNativePreview.log('GUEST_SPECTATING_END',meta[:guest])
+    end
+  end
+  def dispose_spectator_notice
+    if @spectator_notice && !@spectator_notice.disposed?
+      @spectator_notice.bitmap.dispose if @spectator_notice.bitmap && !@spectator_notice.bitmap.disposed?
+      @spectator_notice.dispose
+    end
+    @spectator_notice=nil
+  end
   def update_native_command
     return unless defined?(BS2CoopInputView)
     receipt=BS2CoopInputView.receipt
@@ -293,7 +330,10 @@ class Scene_CoopGuestPreview < Scene_Base
       return
     end
     actor=$game_actors[state[:actor]]
-    return unless actor && $game_party.battle_members.include?(actor)
+    unless !@spectator_notice && actor && actor.alive? && actor.hp>0 && $game_party.battle_members.include?(actor)
+      close_native_command if @native_command
+      return
+    end
     setup_native_command(actor,state) if @native_input_request!=state[:id]
   end
   def on_native_guard
@@ -405,9 +445,14 @@ class Scene_CoopGuestPreview < Scene_Base
     singleton=class << @native_skill_window;self;end
     singleton.class_eval do
       define_method(:enable?){|item| item && @bs2_allowed_ids.include?(item.id)}
+      define_method(:include?){|item| item && @bs2_allowed_ids.include?(item.id)}
+      # The mirror actor's learned skills are not the authoritative actor's
+      # full progression. Use the already validated host offer for UI only.
+      define_method(:make_item_list){@data=@bs2_allowed_ids.map{|id|$data_skills[id]}.compact}
     end
     @native_skill_window.actor=@native_input_actor
     @native_skill_window.stype_id=stype
+    @native_skill_window.refresh
     @native_skill_window.set_handler(:ok,method(:on_native_skill_ok))
     @native_skill_window.set_handler(:cancel,method(:on_native_skill_cancel))
     @native_command.deactivate
@@ -621,6 +666,8 @@ class Scene_CoopGuestPreview < Scene_Base
     end
   end
   def update
+    # Process death before Window_Selectable can run another input callback.
+    update_spectator_notice(BS2CoopNativePreview.snapshot) if @swapped
     super
     # Window_Selectable may still update its help after invoking a handler.
     # Never dispose a window during its own callback.
@@ -672,6 +719,7 @@ class Scene_CoopGuestPreview < Scene_Base
     BS2CoopNativePreview.log('RESTORE_ERROR',e.class,e.message)
   end
   def cleanup_visual
+    dispose_spectator_notice
     restore_map_audio
     if @escape_notice && !@escape_notice.disposed?
       @escape_notice.bitmap.dispose if @escape_notice.bitmap && !@escape_notice.bitmap.disposed?

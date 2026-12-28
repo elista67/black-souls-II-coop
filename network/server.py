@@ -61,12 +61,18 @@ class Session:
     def command(self, player, msg):
         kind=msg['type']
         if kind=='solo_context':return self.solo.context(player.slot,msg)
+        if kind=='solo_death_start':return self.solo.death_start(player.slot,msg,self)
+        if kind=='solo_death_release':return self.solo.death_release(player.slot,msg,self)
+        if kind=='solo_death_ack':return self.solo.death_ack(player.slot,msg)
         if kind=='solo_request':return self.solo.request(player.slot,msg,self)
         if kind=='solo_approve':return self.solo.approve(player.slot,msg,self)
         if kind=='solo_finish':return self.solo.finish(player.slot,msg,self)
         if kind=='solo_ack':return self.solo.ack(player.slot,msg)
         if kind=='solo_cancel':return self.solo.cancel(player.slot,msg)
-        if self.solo.locked():
+        lease=self.solo.current()
+        if lease is not None:
+            if lease.get('kind')=='death' and kind in ('battle_start','battle_action'):
+                raise CommandError('guest reserved for native death settlement')
             if kind in ('event_request','guest_equip_request','guest_equip_resolve'):
                 raise CommandError('guest occupied by solo battle')
             if self.solo.combat_locked() and kind=='battle_observe' and (msg.get('event')=='join' or msg.get('event')=='start' and msg.get('guest_actor',0)):

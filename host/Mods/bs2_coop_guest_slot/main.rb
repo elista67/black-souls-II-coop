@@ -136,7 +136,7 @@ module BS2CoopGuestSlot
     capture_escape_ratio if @host_escape_ratio.nil?
     return :unavailable if @host_escape_ratio.nil?
     actors=$game_party.battle_members.reject{|a|a.id==@guest_id}
-    return :unavailable if actors.empty?
+    return :unavailable unless actors.any?{|actor|actor.alive? && actor.hp>0}
     success=@escape_preemptive || (roll.nil? ? rand : roll)<@host_escape_ratio
     Sound.play_escape if defined?(Sound) && Sound.respond_to?(:play_escape)
     scene=defined?(SceneManager) ? SceneManager.scene : nil

@@ -9,15 +9,20 @@ module BS2CoopSolo
   def self.state
     path=File.join(IPC,'solo-status.tsv');return nil if Time.now-File.mtime(path)>2
     raw=File.open(path,'rb'){|f|f.read(513)};return nil unless raw.bytesize<=512 && raw[-1,1]=="\n"
-    a=raw.strip.split("\t");return nil unless a.length==14 && a[0]=='BS2SOLO1' && a[1]=='online' && ['1','2'].include?(a[2]) && ['idle','requested','active','finished'].include?(a[3])
+    a=raw.strip.split("\t")
+    legacy=a.length==14 && a[0]=='BS2SOLO1'
+    death=a.length==17 && a[0]=='BS2SOLO2' && a[14]=='death' && a[15]=~/\A[0-9]{1,16}\z/ && a[15].to_i>0 && ['0','1'].include?(a[16])
+    return nil unless (legacy || death) && a[1]=='online' && ['1','2'].include?(a[2]) && ['idle','requested','active','finished'].include?(a[3])
+    return nil if death && (a[3]=='requested' || a[5,3]!=['0','0','0'])
     return nil unless a[4..9].all?{|v|v=~/\A[0-9]{1,16}\z/} && a[10]=~/\A(?:-1|0|1|2)\z/ && a[11]=~/\A[0-9]{1,16}\z/ && a[13]=~/\A(?:-1|0|1|2)\z/
-    @last_state={:role=>a[2].to_i,:phase=>a[3],:id=>a[4].to_i,:map=>a[5].to_i,:event=>a[6].to_i,:troop=>a[7].to_i,:bag_rev=>a[8].to_i,:char_rev=>a[9].to_i,:result=>a[10].to_i,:last_id=>a[11].to_i,:outcome=>a[12],:tier=>a[13].to_i}
+    @last_state={:role=>a[2].to_i,:phase=>a[3],:id=>a[4].to_i,:map=>a[5].to_i,:event=>a[6].to_i,:troop=>a[7].to_i,:bag_rev=>a[8].to_i,:char_rev=>a[9].to_i,:result=>a[10].to_i,:last_id=>a[11].to_i,:outcome=>a[12],:tier=>a[13].to_i,
+      :kind=>death ? 'death' : 'encounter',:battle_seq=>death ? a[15].to_i : 0,:host_applied=>death && a[16]=='1'}
   rescue IOError,SystemCallError;nil;end
   def self.locked?;s=state;s && s[:phase]!='idle';end
-  def self.host_locked?;s=state || @last_state;s && s[:role]==1 && s[:phase]!='idle';end
+  def self.host_locked?;s=state || @last_state;!!@shared_host_end || (s && s[:role]==1 && s[:phase]!='idle');end
   def self.host_combat_locked?;s=state || @last_state;s && s[:role]==1 && ['active','finished'].include?(s[:phase]);end
   def self.owns_flag?(parts)
-    s=state || @last_state;s && s[:phase]!='idle' && parts==[s[:map],s[:event],'D']
+    s=state || @last_state;s && s[:kind]!='death' && s[:phase]!='idle' && parts==[s[:map],s[:event],'D']
   end
   def self.guest_busy?;!!@local;end
   def self.command(kind,args,rows=[])
@@ -120,6 +125,7 @@ module BS2CoopSolo
   end
   def self.guest_event?(event)
     return false unless defined?(BS2Progress) && BS2Progress.saving_blocked? && $game_map && event
+    return true if shared_guest_waiting?
     return true if @local && BS2CoopEventInteraction::ALL_KEYS.include?([$game_map.map_id,event.id])
     map=$game_map.map_id;id=event.id;troops=page_troops(event,map,id)
     return false unless !troops.empty? && BS2CoopEventInteraction.event_kind(event,map,id)==:battle
@@ -139,7 +145,12 @@ module BS2CoopSolo
     true
   rescue StandardError=>e;log('SOLO_REQUEST_ERROR',e.class,e.message);true;end
   def self.host_event_blocked?(event)
-    s=state || @last_state;s && s[:role]==1 && s[:phase]!='idle' && $game_map && event && [s[:map],s[:event]]==[$game_map.map_id,event.id]
+    # Do not let a new event overtake host final shared-victory proof before
+    # the reservation is visible. The currently running victory interpreter
+    # continues; after a terminal block host can still explore alone.
+    p=@shared_host_end
+    return true if p && !p[:lease_id] && !p[:blocked] && (Time.now-p[:time]<20 || (p[:last_online] && Time.now-p[:last_online]<2))
+    s=state || @last_state;s && s[:kind]!='death' && s[:role]==1 && s[:phase]!='idle' && $game_map && event && [s[:map],s[:event]]==[$game_map.map_id,event.id]
   end
   def self.host_tick(s)
     return unless s && s[:role]==1 && $game_party && $game_map
@@ -147,12 +158,17 @@ module BS2CoopSolo
     if @reported_tier!=tier || s[:tier]!=tier
       File.open(File.join(IPC,'solo-context.tsv'),'wb'){|f|f.puts(tier)};@reported_tier=tier
     end
+    host_shared_tick(s)
     return if s[:phase]=='idle'
     bag=BS2CoopGuestInventory.read_state;ch=BS2CoopGuestCharacter.read_state
     return unless bag && ch && bag[:bag] && ch[:character]
     return if s[:phase]=='finished' && (bag[:revision]!=s[:bag_rev] || ch[:revision]!=s[:char_rev])
     return unless defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id && $game_actors
     actor=$game_actors[BS2CoopGuestSlot.guest_id];return unless actor
+    if s[:kind]=='death'
+      host_shared_import(s,actor,bag,ch)
+      return
+    end
     if s[:phase]=='requested' && @host_response!=s[:id]
       return if BS2CoopGuestInventory.instance_variable_get(:@pending) || BS2CoopGuestCharacter.instance_variable_get(:@pending)
       return unless BS2CoopGuestInventory.export==bag[:bag] && BS2CoopGuestCharacter.export==ch[:character]
@@ -177,6 +193,258 @@ module BS2CoopSolo
       end
     end
   rescue StandardError=>e;log('SOLO_HOST_ERROR',e.class,e.message);end
+  # Capture native actor HP before battle_end auto-restores defeated actors
+  # to 1 HP. Force a final observation stats row while both still belong
+  # to the authoritative native battle. No game state is simulated.
+  def self.host_shared_observation_begin
+    @shared_seen_dead=false
+  end
+  def self.host_shared_observed_stats
+    return unless defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.participating?
+    id=BS2CoopGuestSlot.guest_id;guest=id && $game_actors[id]
+    @shared_seen_dead=true if guest && guest.hp==0 && guest.dead?
+  end
+  def self.host_shared_pre_end(result)
+    return nil unless result==0 && defined?(BS2CoopHostAttack) && defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.battle_active? && BS2CoopGuestSlot.participating? && !BS2CoopGuestSlot.host_left?
+    return nil unless BS2CoopHostAttack.instance_variable_get(:@active) && !BS2CoopHostAttack.instance_variable_get(:@disabled)
+    id=BS2CoopGuestSlot.guest_id;guest=id && $game_actors[id]
+    return nil unless guest && $game_party.battle_members.include?(guest)
+    dead=guest.hp==0 && guest.dead?
+    return nil unless dead || (guest.hp>0 && guest.alive?)
+    # A guest who never died does not need a synchronization lease.
+    return nil if !dead && !@shared_seen_dead
+    return nil if dead && !$game_party.battle_members.any?{|a|a.id!=id && a.alive? && a.hp>0}
+    before=BS2CoopHostAttack.instance_variable_get(:@seq)
+    BS2CoopHostAttack.observe_stats
+    after=BS2CoopHostAttack.instance_variable_get(:@seq)
+    return nil unless before.is_a?(Integer) && after==before+1 && !BS2CoopHostAttack.instance_variable_get(:@disabled)
+    {:guest=>id,:dead=>dead,:battle_seq=>after+1}
+  rescue StandardError=>e;log('SHARED_HOST_PRE_END_ERROR',e.class,e.message);nil;end
+  def self.host_shared_post_end(proof)
+    return unless proof
+    actual=BS2CoopHostAttack.instance_variable_get(:@seq)
+    guest=$game_actors[proof[:guest]]
+    return unless guest && actual==proof[:battle_seq] && !BS2CoopHostAttack.instance_variable_get(:@active)
+    @shared_host_end=proof.merge(:time=>Time.now,:attempts=>0,:req=>nil,:blocked=>false)
+    if (proof[:dead] && ![0,1].include?(guest.hp)) || (!proof[:dead] && guest.hp<=0)
+      @shared_host_end[:blocked]=true
+      log('SHARED_HOST_FINAL_HP_UNSUPPORTED',guest.hp,proof[:battle_seq]);return
+    end
+    log('SHARED_HOST_END_PROOF',proof[:battle_seq],proof[:guest],proof[:dead],guest.hp)
+  rescue StandardError=>e;log('SHARED_HOST_POST_END_ERROR',e.class,e.message);end
+  def self.host_shared_tick(s)
+    p=@shared_host_end
+    return unless p && s && s[:role]==1
+    p[:last_online]=Time.now
+    if s[:kind]=='death' && s[:battle_seq]==p[:battle_seq]
+      if s[:phase]=='idle'
+        if ['applied','not_needed'].include?(s[:outcome])
+          @shared_host_end=nil;log('SHARED_HOST_SETTLED',s[:battle_seq],s[:outcome]);return
+        elsif s[:outcome]=='cancelled'
+          p[:blocked]=true
+          log('SHARED_HOST_CANCELLED',s[:battle_seq]) unless p[:cancel_logged]
+          p[:cancel_logged]=true;return
+        end
+      else
+        p[:lease_id]=s[:id]
+        return
+      end
+    end
+    return if p[:blocked] || p[:lease_id]
+    observation=BS2CoopHostAttack.current_observation
+    if observation && observation[0]>p[:battle_seq]
+      p[:blocked]=true;log('SHARED_HOST_RESERVATION_OVERTAKEN',p[:battle_seq]);return
+    end
+    # Native victory dialogue/interpreter can legitimately be long.
+    # Do not expire proof merely because the player reads it slowly.
+    return unless s[:phase]=='idle' && BS2Progress.safe_map? && !BS2CoopGuestSlot.battle_active?
+    return unless observation && observation[0]==p[:battle_seq] && observation[1]=='ended'
+    if p[:req]
+      return unless rejected?(p[:req]) && (!p[:sent_at] || Time.now-p[:sent_at]>2)
+      if p[:attempts]>=3
+        p[:blocked]=true;log('SHARED_HOST_RESERVATION_REJECTED',p[:battle_seq]);return
+      end
+      p[:req]=nil
+    end
+    return if BS2CoopGuestInventory.instance_variable_get(:@pending) || BS2CoopGuestCharacter.instance_variable_get(:@pending)
+    bag=BS2CoopGuestInventory.read_state;ch=BS2CoopGuestCharacter.read_state
+    return unless bag && ch && bag[:role]==1 && ch[:role]==1 && bag[:bag] && ch[:character]
+    return unless BS2CoopGuestInventory.export==bag[:bag] && BS2CoopGuestCharacter.export==ch[:character]
+    hp=ch[:character][:hp]
+    return unless p[:dead] ? [0,1].include?(hp) : hp>0
+    kind=p[:dead] ? 'death_start' : 'death_release'
+    p[:req]=command(kind,[p[:battle_seq],p[:guest],bag[:revision],ch[:revision],p[:dead] ? 1 : 0])
+    if p[:req];p[:attempts]+=1;p[:sent_at]=Time.now;end
+    log('SHARED_HOST_RESERVED_SENT',kind,p[:battle_seq],bag[:revision],ch[:revision]) if p[:req]
+  rescue StandardError=>e;log('SHARED_HOST_RESERVATION_ERROR',e.class,e.message);end
+  def self.host_shared_import(s,actor,bag,ch)
+    return unless s[:phase]=='finished' && s[:result]==2 && !s[:host_applied] && BS2Progress.safe_map? && !BS2CoopGuestSlot.battle_active?
+    return unless bag[:revision]==s[:bag_rev] && ch[:revision]==s[:char_rev]
+    if @shared_host_import_id!=s[:id]
+      old_bag=BS2CoopGuestInventory.export;old_char=BS2CoopGuestCharacter.export
+      return unless old_bag && old_char
+      begin
+        unless old_bag==bag[:bag] && old_char==ch[:character]
+          raise 'shared death bag import failed' unless BS2CoopGuestInventory.import_checkpoint(bag[:bag])
+          ok=BS2CoopGuestInventory.with_bag{BS2CoopGuestCharacter.apply(actor,ch[:character])}
+          raise 'shared death character import failed' unless ok && BS2CoopGuestCharacter.export==ch[:character] && BS2CoopGuestInventory.export==bag[:bag]
+        end
+        @shared_host_import_id=s[:id]
+        log('SHARED_HOST_IMPORTED',s[:id],actor.hp,bag[:bag][:gold])
+      rescue StandardError=>e
+        BS2CoopGuestInventory.import_checkpoint(old_bag)
+        BS2CoopGuestInventory.with_bag{BS2CoopGuestCharacter.apply(actor,old_char)}
+        log('SHARED_HOST_IMPORT_ERROR',e.class,e.message);return
+      end
+    end
+    return unless BS2CoopGuestCharacter.export==ch[:character] && BS2CoopGuestInventory.export==bag[:bag]
+    return if @shared_host_ack_at && Time.now-@shared_host_ack_at<2 && @shared_host_ack_id==s[:id]
+    if command('ack',[s[:id]]);@shared_host_ack_id=s[:id];@shared_host_ack_at=Time.now;end
+  rescue StandardError=>e;log('SHARED_HOST_ACK_ERROR',e.class,e.message);end
+  def self.shared_guest_waiting?
+    p=@local;p && p[:kind]=='shared_death'
+  end
+  def self.shared_guest_begin(seq=nil,lease=nil,minimum_seq=0)
+    return if @local
+    @local={:kind=>'shared_death',:battle_seq=>seq,:lease_id=>lease,:minimum_seq=>minimum_seq,:result=>2,:event=>0,:time=>Time.now,:notice=>'Waiting for battle settlement'}
+    log('SHARED_GUEST_WAIT',seq || 0,lease || 0)
+  end
+  def self.shared_guest_preview_end(snap,seen_dead,preview_seq)
+    return if @local || !snap || !defined?(BS2CoopNativePreview)
+    obs=BS2CoopNativePreview.read_file('battle-observation.tsv','BS2OBS1')
+    if obs && obs[0].length==8 && obs[0][4]=='ended' && obs[0][6]=='0' && obs[0][5].to_i==snap[:troop] && !obs[1].include?("H\t1")
+      row=obs[1].find{|v|v.start_with?("P\t")}.to_s.split("\t")
+      if row.length==5 && row[4]=~/\A[0-9]{1,6}\z/ && row[4].to_i>0 && $game_party.all_members.any?{|a|a.id==row[4].to_i}
+        id=row[4].to_i
+        actor=$game_actors[id]
+        last=BS2CoopNativePreview.read_file('battle-stats.tsv','BS2STATS1')
+        dead_in_final=last && last[0][3]==obs[0][3] && last[1].any?{|line|v=line.split("\t");v.length==9 && v[0]=='A' && v[1].to_i==id && v[3]=='0'}
+        # Do not freeze a healthy guest merely because the host is dead.
+        shared_guest_begin(obs[0][3].to_i) if seen_dead || (actor && actor.hp==0) || dead_in_final
+      end
+    elsif !obs && snap[:participation]
+      # Connection ended during a preview. Do not return a possibly dead
+      # participant to uncontrolled map updates or infer a free revival.
+      id=snap[:participation][:guest];a=$game_actors[id]
+      if a && a.hp==0
+        shared_guest_begin(nil,nil,preview_seq.to_i)
+        @local[:notice]='Disconnected - waiting for battle result'
+      end
+    end
+  rescue StandardError=>e;log('SHARED_GUEST_PREVIEW_END_ERROR',e.class,e.message);end
+  def self.shared_guest_import(s)
+    bag=BS2CoopGuestInventory.read_state;ch=BS2CoopGuestCharacter.read_state
+    return false unless bag && ch && bag[:role]==2 && ch[:role]==2 && bag[:bag] && ch[:character] && bag[:revision]==s[:bag_rev] && ch[:revision]==s[:char_rev]
+    return false unless guest_restore
+    actor=$game_party.leader
+    BS2CoopGuestCharacter.capture(actor,actor.id)==ch[:character] && BS2CoopGuestInventory.canonical(BS2CoopGuestInventory.party_bag)==bag[:bag]
+  end
+  def self.shared_guest_block(reason)
+    p=@local;return unless p
+    if p[:death_before]
+      unless restore_defeat_snapshot(p)
+        p[:notice]='Death recovery failed - keep waiting';return
+      end
+      log('SHARED_GUEST_ROLLBACK',p[:lease_id] || 0,reason)
+    end
+    p[:blocked]=true;p[:notice]='Death pending - connection or settlement failed'
+    log('SHARED_GUEST_BLOCKED',reason) unless p[:blocked_logged]
+    p[:blocked_logged]=true
+  end
+  # Return true only while the original death common event needs native map
+  # updates. All other pending phases use Scene_Base update_basic only.
+  def self.shared_guest_pre_update(s)
+    if !@local && s && s[:role]==2 && s[:kind]=='death' && ['active','finished'].include?(s[:phase])
+      shared_guest_begin(s[:battle_seq],s[:id])
+    end
+    return :normal unless shared_guest_waiting?
+    p=@local
+    unless s && s[:role]==2
+      p[:notice]='Disconnected - waiting for settlement';return :hold
+    end
+    return :hold if p[:blocked]
+    if s[:kind]!='death'
+      p[:notice]='Waiting for matching battle settlement';return :hold
+    end
+    if p[:battle_seq].nil? && s[:battle_seq]>0
+      # A fresh typed host result is authoritative only if it is newer than
+      # the local preview. Normal connected exits already know exact seq.
+      return :hold unless ['active','finished'].include?(s[:phase]) && s[:battle_seq]>p[:minimum_seq].to_i
+      p[:battle_seq]=s[:battle_seq]
+    end
+    return :hold unless p[:battle_seq]==s[:battle_seq]
+    if s[:phase]=='idle'
+      if p[:lease_id] && s[:last_id]==p[:lease_id] && s[:outcome]=='cancelled'
+        shared_guest_block('server cancelled death');return :hold
+      end
+      if ['applied','not_needed'].include?(s[:outcome]) && (!p[:lease_id] || p[:lease_id]==s[:last_id])
+        if s[:outcome]=='applied' && !p[:committed]
+          p[:notice]='Committed death needs recovery - keep waiting';return :hold
+        end
+        # Successful ACK means the exact locked revisions were already
+        # imported. Do not demand old revisions after the server unlocks.
+        if p[:ack_req] || shared_guest_import(s)
+          @local=nil;log('SHARED_GUEST_SETTLED',s[:last_id],s[:outcome]);return :normal
+        end
+      end
+      return :hold
+    end
+    return :hold if p[:lease_id] && p[:lease_id]!=s[:id]
+    p[:lease_id]=s[:id]
+    if s[:phase]=='finished'
+      if s[:result]==2 && !p[:death_done] && !p[:committed]
+        p[:notice]='Committed death needs local recovery - keep waiting';return :hold
+      end
+      # The server atomically committed; do not restore the old map even if
+      # host import/guest ACK is delayed or disconnected afterward.
+      p[:committed]=true;p[:death_before]=nil if s[:result]==2
+      p[:notice]='Waiting for synchronized recovery'
+      return :hold unless shared_guest_import(s)
+      return :hold unless s[:host_applied]
+      if !p[:ack_at] || Time.now-p[:ack_at]>2
+        p[:ack_req]=command('death_ack',[s[:id],s[:bag_rev],s[:char_rev]])
+        p[:ack_at]=Time.now if p[:ack_req]
+      end
+      return :hold
+    end
+    return :hold unless s[:phase]=='active'
+    if p[:failed] || rejected?(p[:finish_req])
+      p[:cancel_req]=command('cancel',[s[:id]]) unless p[:cancel_req]
+      p[:notice]='Death recovery failed - waiting for rollback';return :hold
+    end
+    if !p[:death_started]
+      p[:notice]='Preparing original bonfire recovery'
+      return :hold unless BS2Progress.safe_map? && shared_guest_import(s)
+      hp=$game_party.leader.hp
+      unless [0,1].include?(hp)
+        p[:failed]=true;return :hold
+      end
+      p[:started]=true
+      unless start_defeat_sequence(s);p[:failed]=true;return :hold;end
+      p[:notice]='Native death recovery'
+      return :run
+    end
+    if death_sequence_running?
+      return :run unless BS2Progress.safe_map?
+      complete_defeat_sequence
+      return :hold
+    end
+    if p[:death_done] && !p[:failed]
+      p[:notice]='Waiting for death commit'
+      finish_native(s)
+    end
+    :hold
+  rescue StandardError=>e
+    log('SHARED_GUEST_SETTLEMENT_ERROR',e.class,e.message)
+    if @local && !@local[:committed]
+      recover_death_error(e) if death_sequence_running?
+      @local[:failed]=true
+    end
+    :hold
+  end
+  def self.shared_guest_notice
+    p=@local;p && p[:kind]=='shared_death' ? p[:notice] : nil
+  end
   def self.guest_restore
     b=BS2CoopGuestInventory.read_state;c=BS2CoopGuestCharacter.read_state
     return false unless b && b[:bag] && c && c[:character] && $game_party.leader && $game_party.leader.id==c[:character][:template]
@@ -246,6 +514,7 @@ module BS2CoopSolo
   def self.recover_death_error(error)
     p=@local;return false unless p && p[:death_started] && !p[:death_done] && p[:death_before]
     return false unless restore_defeat_snapshot(p)
+    p[:failed]=true if p[:kind]=='shared_death'
     log('SOLO_NATIVE_DEATH_RECOVERED',error.class,error.message);true
   end
   def self.complete_defeat_sequence
@@ -274,6 +543,7 @@ module BS2CoopSolo
     p[:finish_req]=command('finish',args,rows);log('SOLO_NATIVE_RESULT',p[:result],ch[:level],ch[:exp],ch[:hp],b[:gold]) if p[:finish_req]
   end
   def self.guest_tick(s)
+    return if shared_guest_waiting?
     return unless s && s[:role]==2 && BS2Progress.saving_blocked? && $game_party && BS2Progress.safe_map?
     if @guest_context_tier!=s[:tier]
       @guest_context_tier=s[:tier]
@@ -281,7 +551,7 @@ module BS2CoopSolo
     end
     p=@local
     if !p
-      command('cancel',[s[:id]]) if ['requested','active'].include?(s[:phase])
+      command('cancel',[s[:id]]) if s[:kind]!='death' && ['requested','active'].include?(s[:phase])
       return
     end
     if s[:phase]=='idle'
@@ -344,6 +614,13 @@ if defined?(Game_Event)
 end
 if defined?(Scene_Base)
   class Scene_Base
+    if method_defined?(:check_gameover)
+      alias_method :bs2_shared_death_orig_gameover,:check_gameover
+      def check_gameover(*args,&block)
+        return if BS2CoopSolo.shared_guest_waiting?
+        bs2_shared_death_orig_gameover(*args,&block)
+      end
+    end
     alias_method :bs2_solo_basic,:update_basic
     def update_basic(*args,&block)
       r=bs2_solo_basic(*args,&block);@bs2_solo_ticks=(@bs2_solo_ticks||0)+1
@@ -356,11 +633,99 @@ if defined?(Scene_Map)
   class Scene_Map
     alias_method :bs2_solo_map,:update
     def update(*args,&block)
+      gate=BS2CoopSolo.shared_guest_pre_update(BS2CoopSolo.state)
+      if gate==:hold
+        return if scene_changing?
+        update_basic
+        bs2_shared_death_notice
+        return
+      end
+      bs2_shared_death_notice if gate==:run || @bs2_shared_death_sprite
       r=bs2_solo_map(*args,&block);@bs2_solo_map_ticks=(@bs2_solo_map_ticks||0)+1
       BS2CoopSolo.guest_tick(BS2CoopSolo.state) if @bs2_solo_map_ticks%6==1 && SceneManager.scene_is?(Scene_Map)
       r
     rescue StandardError=>e
       raise unless BS2CoopSolo.recover_death_error(e)
+    end
+    def bs2_shared_death_notice
+      text=BS2CoopSolo.shared_guest_notice
+      unless text
+        bs2_shared_death_dispose
+        return
+      end
+      return if text==@bs2_shared_death_text && @bs2_shared_death_sprite
+      bs2_shared_death_dispose
+      @bs2_shared_death_text=text
+      @bs2_shared_death_sprite=Sprite.new
+      b=Bitmap.new([Graphics.width-16,420].min,32)
+      @bs2_shared_death_sprite.bitmap=b;@bs2_shared_death_sprite.x=8;@bs2_shared_death_sprite.y=8;@bs2_shared_death_sprite.z=700
+      b.fill_rect(0,0,b.width,b.height,Color.new(0,0,0,200));b.font.size=16;b.draw_text(0,0,b.width,b.height,text,1)
+    rescue StandardError=>e;BS2CoopSolo.log('SHARED_GUEST_NOTICE_ERROR',e.class,e.message);end
+    def bs2_shared_death_dispose
+      if @bs2_shared_death_sprite && !@bs2_shared_death_sprite.disposed?
+        @bs2_shared_death_sprite.bitmap.dispose if @bs2_shared_death_sprite.bitmap && !@bs2_shared_death_sprite.bitmap.disposed?
+        @bs2_shared_death_sprite.dispose
+      end
+      @bs2_shared_death_sprite=nil;@bs2_shared_death_text=nil
+    end
+    if method_defined?(:terminate)
+      alias_method :bs2_shared_death_orig_map_terminate,:terminate
+      def terminate(*args,&block)
+        bs2_shared_death_dispose
+        bs2_shared_death_orig_map_terminate(*args,&block)
+      end
+    end
+    if method_defined?(:update_call_menu)
+      alias_method :bs2_shared_death_orig_menu,:update_call_menu
+      def update_call_menu(*args,&block)
+        return if BS2CoopSolo.shared_guest_waiting?
+        bs2_shared_death_orig_menu(*args,&block)
+      end
+    end
+  end
+end
+if defined?(Game_Player) && Game_Player.method_defined?(:move_by_input)
+  class Game_Player
+    alias_method :bs2_shared_death_orig_input,:move_by_input
+    def move_by_input(*args,&block)
+      return if BS2CoopSolo.shared_guest_waiting?
+      bs2_shared_death_orig_input(*args,&block)
+    end
+  end
+end
+if defined?(BS2CoopHostAttack)
+  class << BS2CoopHostAttack
+    alias_method :bs2_shared_death_orig_observation_begin,:begin_battle
+    def begin_battle(*args,&block)
+      BS2CoopSolo.host_shared_observation_begin
+      bs2_shared_death_orig_observation_begin(*args,&block)
+    end
+    alias_method :bs2_shared_death_orig_observe_stats,:observe_stats
+    def observe_stats(*args,&block)
+      seq=@seq
+      r=bs2_shared_death_orig_observe_stats(*args,&block)
+      BS2CoopSolo.host_shared_observed_stats if @seq==seq+1 && !@disabled
+      r
+    end
+  end
+end
+if defined?(Scene_CoopGuestPreview)
+  class Scene_CoopGuestPreview
+    alias_method :bs2_shared_death_orig_preview_update,:update
+    def update(*args,&block)
+      r=bs2_shared_death_orig_preview_update(*args,&block)
+      if @swapped
+        snap=BS2CoopNativePreview.snapshot
+        meta=snap && snap[:participation]
+        a=meta && $game_actors[meta[:guest]]
+        @bs2_shared_seen_dead=true if a && a.hp==0
+      end
+      r
+    end
+    alias_method :bs2_shared_death_orig_preview_terminate,:terminate
+    def terminate(*args,&block)
+      BS2CoopSolo.shared_guest_preview_end(@snapshot,@bs2_shared_seen_dead,@seq) if @swapped
+      bs2_shared_death_orig_preview_terminate(*args,&block)
     end
   end
 end
@@ -368,7 +733,10 @@ if defined?(BattleManager) && BattleManager.respond_to?(:battle_end)
   class << BattleManager
     alias_method :bs2_solo_orig_end,:battle_end
     def battle_end(result,*args,&block)
-      r=bs2_solo_orig_end(result,*args,&block);BS2CoopSolo.native_end(result);r
+      proof=BS2CoopSolo.host_shared_pre_end(result)
+      r=bs2_solo_orig_end(result,*args,&block)
+      BS2CoopSolo.host_shared_post_end(proof)
+      BS2CoopSolo.native_end(result);r
     end
   end
 end

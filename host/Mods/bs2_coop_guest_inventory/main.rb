@@ -141,6 +141,7 @@ module BS2CoopGuestInventory
     end
   end
   def self.tick
+    return if defined?(BS2CoopHostDeath) && BS2CoopHostDeath.running?
     return if defined?(BS2CoopSolo) && BS2CoopSolo.host_combat_locked?
     return unless $game_party && @depth==0
     state=read_state

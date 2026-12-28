@@ -16,6 +16,7 @@ class BattleObservation:
         self.result=-1
         self.actions=deque(maxlen=MAX_HISTORY)
         self.stats=None
+        self.actor_death_seq={}
         self.location=None
         self.guest_actor=0
         self.escape_result=None
@@ -47,6 +48,7 @@ class BattleObservation:
             self.result=-1
             self.actions.clear()
             self.stats=None
+            self.actor_death_seq.clear()
         elif event=='join':
             actor=msg.get('guest_actor')
             if self.state!='active' or self.location is None or self.guest_actor or not integer(actor,1,999999):raise CommandError('invalid guest battle join')
@@ -76,6 +78,12 @@ class BattleObservation:
         elif event=='stats':
             if self.state!='active':raise CommandError('battle stats outside active observation')
             self.stats=validate_stats(msg.get('stats'))
+            actor_ids={row[0] for row in self.stats['actors']}
+            if self.guest_actor:actor_ids.add(self.guest_actor)
+            # Bound remembered IDs to the current native roster plus guest.
+            self.actor_death_seq={actor:death for actor,death in self.actor_death_seq.items() if actor in actor_ids}
+            for row in self.stats['actors']:
+                if row[2]==0:self.actor_death_seq[row[0]]=seq
         elif event=='end':
             if self.state!='active' or not integer(msg.get('result'),0,2):
                 raise CommandError('invalid observed battle result')
@@ -85,6 +93,9 @@ class BattleObservation:
             raise CommandError('unknown observed battle event')
         self.seq=seq
         return True
+
+    def actor_dead(self,actor):
+        return bool(self.stats and any(row[0]==actor and row[2]==0 for row in self.stats['actors']))
 
     def snapshot(self,online):
         value={'seq':self.seq,'state':self.state,'troop':self.troop,'result':self.result,

@@ -11,6 +11,12 @@ class BattleInputQueue:
         self.last_id=0
         self.pending=None
 
+    @staticmethod
+    def valid_living_actor(observed,p):
+        # A request opened before an intervening death is stale even if
+        # the same actor has since been resurrected. Preserve host cancel ACK.
+        return not observed.actor_dead(p['actor']) and observed.actor_death_seq.get(p['actor'],0)<=p['opened_seq']
+
     def open(self,slot,msg,observed,online):
         if slot!=1:raise CommandError('only host may open input')
         if self.pending is not None:raise CommandError('input already pending')
@@ -21,6 +27,7 @@ class BattleInputQueue:
         actor=msg.get('actor')
         if not integer(actor,1,999999):raise CommandError('invalid actor')
         if getattr(observed,'location',None) is not None and actor!=observed.guest_actor:raise CommandError('guest is not participating')
+        if observed.actor_dead(actor):raise CommandError('dead actor cannot choose actions')
         options=msg.get('options')
         if not isinstance(options,list) or not 1<=len(options)<=MAX_OPTIONS:
             raise CommandError('invalid option count')
@@ -39,7 +46,7 @@ class BattleInputQueue:
             seen.add((kind,item))
             clean.append([kind,item,sorted(targets)]+([quantity] if len(option)==4 else []))
         self.last_id=rid
-        self.pending={'id':rid,'actor':actor,'options':clean,'choice':None}
+        self.pending={'id':rid,'actor':actor,'options':clean,'choice':None,'opened_seq':observed.seq}
         return True
 
     def choose(self,slot,msg,observed,online):
@@ -48,6 +55,7 @@ class BattleInputQueue:
         p=self.pending
         if not p or not integer(msg.get('input_id'),1,2**53-1) or msg['input_id']!=p['id']:
             raise CommandError('stale input request')
+        if not self.valid_living_actor(observed,p):raise CommandError('dead actor or pre-death input request')
         if p['choice'] is not None:raise CommandError('action already selected')
         kind,item,target=msg.get('kind'),msg.get('item'),msg.get('target')
         if kind not in ('skill','item','escape') or not integer(item,0 if kind=='escape' else 1,0 if kind=='escape' else 999999) or not integer(target,-1,63):
@@ -64,7 +72,7 @@ class BattleInputQueue:
             raise CommandError('stale input request')
         accepted=msg.get('accepted')
         if type(accepted) is not bool:raise CommandError('invalid input result')
-        if accepted and (p['choice'] is None or observed.state!='active' or online!={1,2}):
+        if accepted and (p['choice'] is None or observed.state!='active' or online!={1,2} or not self.valid_living_actor(observed,p)):
             raise CommandError('no active confirmed guest action')
         self.pending=None
         return True
