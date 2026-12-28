@@ -4,6 +4,10 @@
 
 ## Русский
 
+### v0.38-alpha
+- Добавлена синхронизация диалогов восьми проверенных событий карты 53. Ветку текста определяет игра хоста, гость видит её в штатном окне, которое закрывается вместе с хостом. Личные флаги игроков остаются раздельными.
+- 4 сценария проверены в двух копиях игры (оба значения условия, повторная реплика, второе событие); 172 автоматических теста. Остальной сюжет ещё проверяется.
+
 ### v0.37-alpha
 - Проверена сюжетная сцена на карте 101 (событие 15): оба варианта штатного выбора синхронизируют два сюжетных флага и открывают следующий этап обоим игрокам. Личные переменные, предметы и координаты не меняются; старые контрольные точки поддерживаются.
 - Обе ветки проверены в двух запущенных копиях игры. 170 автоматических тестов. Остальной сюжет ещё проверяется.
@@ -87,6 +91,10 @@
 ---
 
 ## English
+
+### v0.38-alpha
+- Added dialogue synchronization for eight reviewed events on map 53. The host's native game selects the text branch; the guest mirrors the original dialogue window and closes with the host. Personal flags remain separate.
+- Four paired real-engine scenarios passed (both conditions, repeat line, second event); 172 automated tests. Broader story coverage remains in progress.
 
 ### v0.37-alpha
 - Reviewed map 101 event 15: both original choice branches synchronize two story flags and unlock the next stage for both players. Personal variables, inventories and positions remain separate; old checkpoints are supported.

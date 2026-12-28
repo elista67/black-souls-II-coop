@@ -5,6 +5,8 @@ module BS2CoopEventInteraction
   IPC=File.join(File.dirname(ROOT),'bs2_coop_probe')
   RULES={[29,24]=>[177],[37,8]=>[65,66,67,68,69,70],[37,31]=>[65,66,67,68,69,70],[37,32]=>[65,66,67,68,69,70],[37,33]=>[65,66,67,68,69,70],[37,34]=>[65,66,67,68,69,70],[37,35]=>[65,66,67,68,69,70],[37,36]=>[65,66,67,68,69,70],[37,38]=>[65,66,67,68,69,70],[37,39]=>[65,66,67,68,69,70],[37,40]=>[65,66,67,68,69,70],[37,42]=>[65,66,67,68,69,70],[37,43]=>[65,66,67,68,69,70],[37,44]=>[65,66,67,68,69,70],[37,45]=>[65,66,67,68,69,70],[37,46]=>[65,66,67,68,69,70],[37,48]=>[65,66,67,68,69,70],[37,49]=>[65,66,67,68,69,70],[37,50]=>[65,66,67,68,69,70],[37,51]=>[65,66,67,68,69,70],[37,52]=>[65,66,67,68,69,70],[47,7]=>[129],[51,13]=>[1],[51,14]=>[1],[51,15]=>[3],[51,16]=>[4],[53,15]=>[8],[53,16]=>[8],[53,17]=>[8],[53,19]=>[4],[53,20]=>[8],[53,21]=>[8]}
   DIALOGUES=[[1,9],[1,11],[1,12],[1,13],[1,14],[1,15],[1,30],[29,11],[29,23],[37,75],[47,20],[51,4],[51,5],[51,57],[51,70],[51,71],[51,72],[51,74],[51,75],[51,79],[51,95],[52,31],[52,32],[52,33],[52,34],[52,36],[52,48],[52,49],[53,2],[53,34],[53,41],[53,42],[53,43],[53,44],[53,46],[53,47],[53,48],[53,49],[53,50],[53,52],[53,53],[53,54],[53,55],[53,56],[54,5],[55,5],[101,17],[101,19],[101,20],[101,31]]
+  # Map 53 first pages choose text by host switch 15; no writes or transfers.
+  CONDITIONAL_DIALOGUES={[53,46]=>1,[53,47]=>1,[53,48]=>1,[53,49]=>1,[53,52]=>1,[53,53]=>3,[53,54]=>1,[53,56]=>1}
   TOUCHES=[[51,93],[51,94]]
   PICKUPS={[29,19]=>[[127,101,1],[126,9,1],[126,27,9],[126,28,9],[126,29,1]],[37,55]=>[[128,47,1],[128,26,1],[127,156,1]],[37,56]=>[[126,11,1]],[37,58]=>[[126,26,1]],[37,59]=>[[126,18,1]],[37,60]=>[[126,39,1]],[37,61]=>[[126,49,1]],[37,62]=>[[126,3,3]],[37,63]=>[[126,47,1]],[37,64]=>[[126,26,1]],[37,65]=>[[126,19,1]],[37,66]=>[[126,11,1]],[37,67]=>[[126,40,1]],[37,69]=>[[128,40,1]],[37,70]=>[[126,40,1]],[37,72]=>[[126,11,1]],[37,73]=>[[126,5,1]],[37,74]=>[[126,23,1]],[47,12]=>[[126,11,1]],[47,13]=>[[126,42,1]],[47,14]=>[[126,31,1]],[47,15]=>[[126,13,1]],[47,16]=>[[126,32,1]],[51,61]=>[[126,3,1]],[51,62]=>[[126,32,1]],[51,63]=>[[126,30,1]],[51,64]=>[[126,30,1]],[51,65]=>[[126,9,1]],[52,27]=>[[126,3,1]],[53,22]=>[[126,32,1]],[53,23]=>[[126,9,1]],[53,24]=>[[126,53,1],[126,56,1]],[53,25]=>[[126,5,1]],[53,26]=>[[126,18,5]],[53,27]=>[[126,37,1]],[53,28]=>[[126,11,1]],[53,29]=>[[126,3,1]],[53,57]=>[[126,15,1]],[53,59]=>[[126,46,1]],[53,60]=>[[128,43,1]]}
   QUEST_PAGES={[1,6]=>[[1,[250,101,401,123,0],[[123,['A',0]]]],[1,[250,101,401,123,0],[[123,['B',0]]]]],[101,5]=>[[0,[101,401,401,401,101,401,401,401,101,401,401,401,101,401,401,121,0],[[121,[51,51,0]]]]],[101,9]=>[[0,[101,401,401,101,401,401,401,401,101,401,401,401,121,0],[[121,[174,174,0]]]],[0,[101,401,401,401,101,401,401,401,101,401,401,101,401,401,401,123,0],[[123,['A',0]]]]],[101,15]=>[[0,[101,401,401,401,101,401,401,102,402,101,401,401,0,402,101,401,401,0,404,101,401,401,401,401,221,121,121,121,222,0],[[121,[501,501,1]],[121,[502,502,0]],[121,[174,174,0]]]]]}
@@ -215,6 +217,27 @@ module BS2CoopEventInteraction
   rescue StandardError
     false
   end
+  def self.conditional_dialogue_page?(e,map,id,list,trigger)
+    lines=CONDITIONAL_DIALOGUES[[map,id]]
+    return false unless lines && trigger==0 && list
+    page=e.instance_variable_get(:@page)
+    source=e.instance_variable_get(:@event)
+    return false unless page && source && source.pages.length==2 && page.move_type==0 && page.priority_type==1 && !page.through
+    c=page.condition
+    return false if [c.switch2_valid,c.variable_valid,c.self_switch_valid,c.item_valid,c.actor_valid].any?
+    later=!!$game_switches[14]
+    if later
+      return false unless page.equal?(source.pages[1]) && c.switch1_valid && c.switch1_id==14
+      return list.map{|cmd|[cmd.code,cmd.indent]}==[[101,0],[401,0],[0,0]] && list[-1].parameters==[]
+    end
+    return false unless page.equal?(source.pages[0]) && !c.switch1_valid
+    arm=[[108,1],[101,1]]+[[401,1]]*lines+[[0,1]]
+    expected=[[111,0]]+arm+[[411,0]]+arm+[[412,0],[0,0]]
+    return false unless list.map{|cmd|[cmd.code,cmd.indent]}==expected && list[0].parameters==[0,15,0]
+    list.all?{|cmd| ![0,411,412].include?(cmd.code) || cmd.parameters==[]}
+  rescue StandardError
+    false
+  end
   def self.event_kind(e,map,id)
     return nil unless e && !e.instance_variable_get(:@erased) && e.instance_variable_get(:@page)
     list=e.instance_variable_get(:@list)
@@ -234,6 +257,9 @@ module BS2CoopEventInteraction
       return :quest if map101_transition_page?(e,map,id,list,trigger)
     else
       return :quest if quest_page?(list,map,id,trigger)
+    end
+    if CONDITIONAL_DIALOGUES.has_key?([map,id])
+      return conditional_dialogue_page?(e,map,id,list,trigger) ? :dialogue : nil
     end
     codes=list.map{|c|c.code}
     if DIALOGUES.include?([map,id]) && trigger==0 && codes.include?(101) &&
@@ -329,6 +355,10 @@ module BS2CoopEventInteraction
     # different local story flags, so a host-published target takes priority.
     remote=data && data[:targets].any?{|v|v[0]==m && v[1]==id}
     local=event_kind(event,m,id)
+    if CONDITIONAL_DIALOGUES.has_key?([m,id]) && !remote && !local
+      log('GUEST_CONDITIONAL_DIALOGUE_HOST_ONLY',m,id)
+      return true
+    end
     if QUEST_PAGES.has_key?([m,id]) && !remote && !local
       log('GUEST_QUEST_HOST_ONLY',m,id)
       return true
