@@ -42,3 +42,27 @@ class SoloBattleTests(unittest.TestCase):
         self.s.command(self.b,self.req);self.s.command(self.a,dict(type='guest_character_update',expected_revision=1,character=dict(self.char,tp=1)))
         self.s.command(self.a,dict(type='solo_approve',lease_id=1,accepted=True,bag_revision=1,character_revision=1));self.assertFalse(self.s.solo.locked());self.assertEqual(self.s.solo.last_result['outcome'],'cancelled')
         self.s.command(self.b,dict(self.req,character_revision=2));self.s.command(self.a,dict(type='solo_approve',lease_id=2,accepted=True,bag_revision=1,character_revision=2));self.s.solo.disconnect(2);self.assertFalse(self.s.solo.locked())
+
+    def test_same_map_at_five_tiles_must_join_at_six_can_fight_separately(self):
+        self.a.pos=dict(map_id=51,x=18,y=46);self.b.pos=dict(map_id=51,x=18,y=41)
+        self.s.command(self.a,dict(type='battle_observe',seq=1,event='start',troop=1,location=[51,18,46],guest_actor=0))
+        with self.assertRaises(CommandError):self.s.command(self.b,dict(self.req,event_id=14))
+        self.b.pos['y']=40
+        self.s.command(self.b,dict(self.req,event_id=14))
+        self.s.command(self.a,dict(type='solo_approve',lease_id=1,accepted=True,bag_revision=1,character_revision=1))
+        self.assertEqual(self.s.solo.current()['phase'],'active')
+        self.finish();self.assertTrue(self.s.progress.values['ss.51.14.D']);self.assertFalse(self.s.progress.values.get('ss.51.13.D'))
+    def test_host_battle_ending_before_same_map_approval_cancels(self):
+        self.a.pos=dict(map_id=51,x=18,y=46);self.b.pos=dict(map_id=51,x=17,y=32)
+        self.s.command(self.a,dict(type='battle_observe',seq=1,event='start',troop=1,location=[51,18,46],guest_actor=0))
+        self.s.command(self.b,dict(self.req,event_id=14))
+        self.s.command(self.a,dict(type='battle_observe',seq=2,event='end',result=1))
+        self.s.command(self.a,dict(type='solo_approve',lease_id=1,accepted=True,bag_revision=1,character_revision=1))
+        self.assertFalse(self.s.solo.locked());self.assertEqual(self.s.solo.last_result['outcome'],'cancelled')
+
+    def test_request_can_lag_but_approval_uses_exact_current_revision(self):
+        self.s.command(self.a,dict(type='guest_character_update',expected_revision=1,character=dict(self.char,tp=7)))
+        self.s.command(self.b,self.req)
+        self.s.command(self.a,dict(type='solo_approve',lease_id=1,accepted=True,bag_revision=1,character_revision=2))
+        self.assertEqual(self.s.solo.current()['character_revision'],2)
+        self.finish(character=dict(self.char,hp=55,tp=7,exp=20));self.assertEqual(self.s.guest_character.value['tp'],7)

@@ -1,6 +1,6 @@
 # Black Souls II Co-op
 
-**v0.29-alpha** · [Русский](#русский) · [English](#english)
+**v0.30-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
 
@@ -35,7 +35,7 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Насколько мод готов?
 
-Уже пройдено 115 автоматических тестов. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать квесты и проверить полное прохождение. На разных картах можно вести отдельные бои (пока 11 проверенных встреч гостя). Вступление хоста в отдельный бой гостя, два боя на одной карте и полный сценарий гибели ещё в разработке. Используй тестовые сохранения и не открывай игровой порт в Интернет.
+Уже пройдено 118 автоматических тестов. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать квесты и проверить полное прохождение. На разных картах можно вести отдельные бои (пока 11 проверенных встреч гостя). На одной карте гость может начать другой бой дальше пяти клеток, если хост уже сражается. Вступление хоста в отдельный бой гостя и полный сценарий гибели ещё в разработке. Используй тестовые сохранения и не открывай игровой порт в Интернет.
 
 [Что нового в версиях](CHANGELOG.md#русский) · [Технические детали](TECHNICAL.md#русский)
 
@@ -74,6 +74,6 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### How ready is it?
 
-115 automated tests have passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. Independent battles on different maps are experimental (11 reviewed guest encounters). Joining a guest-owned fight, simultaneous battles on the same map, and the complete original defeat sequence are still in development. Use disposable saves and do not expose the game port to the Internet.
+118 automated tests have passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. Independent battles are experimental (11 reviewed guest encounters). On the same map, a distant guest can now start a different fight while the host battles. Joining a guest-owned fight and the full original defeat sequence are still in development. Use disposable saves and do not expose the game port to the Internet.
 
 [Version history](CHANGELOG.md#english) · [Technical details](TECHNICAL.md#english)

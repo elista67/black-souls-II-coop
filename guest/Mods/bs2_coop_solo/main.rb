@@ -41,13 +41,32 @@ module BS2CoopSolo
     page=event.pages[0];c=page.condition
     page.trigger==2 && ![c.switch1_valid,c.switch2_valid,c.variable_valid,c.self_switch_valid,c.item_valid,c.actor_valid].any? && simple_page?(page.list,troop)
   rescue StandardError=>e;log('SOLO_EVENT_ERROR',e.class,e.message);false;end
+  def self.guest_far_from_host_fight?(map)
+    obs=BS2CoopEventInteraction.read_file('battle-observation.tsv','BS2OBS1')
+    return false unless obs && obs[0][2]=='2' && obs[0][4]=='active'
+    row=obs[1].find{|v|v.start_with?("P\t")};a=row.to_s.split("\t")
+    return false unless a.length==5 && a[1..-1].all?{|v|v=~/\A[0-9]{1,6}\z/}
+    m,x,y,guest=a[1..-1].map{|v|v.to_i}
+    m==map && guest==0 && ($game_player.x-x).abs+($game_player.y-y).abs>5
+  end
+  def self.host_independent_available?(s)
+    return true if $game_map.map_id!=s[:map]
+    return false unless BS2CoopGuestSlot.battle_active? && !BS2CoopGuestSlot.participating?
+    origin=BS2CoopGuestSlot.origin;peer=BS2CoopGuestSlot.peer_position
+    return false unless origin && peer && peer[0]==origin[0] && (peer[1]-origin[1]).abs+(peer[2]-origin[2]).abs>5
+    # The same moving enemy can appear at different coordinates in two
+    # clients, so do not lease the host's currently executing event ID.
+    interpreter=$game_map.interpreter
+    current_event=interpreter && interpreter.instance_variable_get(:@event_id)
+    current_event!=s[:event]
+  end
   def self.guest_event?(event)
     return false unless defined?(BS2Progress) && BS2Progress.saving_blocked? && $game_map && event
     return true if @local && BS2CoopEventInteraction::ALL_KEYS.include?([$game_map.map_id,event.id])
     map=$game_map.map_id;id=event.id;troop=EVENTS[[map,id]]
     return false unless troop && BS2CoopEventInteraction.event_kind(event,map,id)==:battle
     host=defined?(BS2CoopFollowHost) ? BS2CoopFollowHost.host_position : nil
-    return false unless host && host[0]!=map
+    return false unless host && (host[0]!=map || guest_far_from_host_fight?(map))
     s=state;return true unless s && s[:role]==2 && s[:phase]=='idle' && BS2Progress.safe_map? && ($game_player.x-event.x).abs+($game_player.y-event.y).abs<=2 && simple_page?(event.instance_variable_get(:@list),troop)
     bag=BS2CoopGuestInventory.read_state;ch=BS2CoopGuestCharacter.read_state
     return true unless bag && bag[:bag] && ch && ch[:character] && $game_party.leader && $game_party.leader.id==ch[:character][:template]
@@ -70,7 +89,7 @@ module BS2CoopSolo
       return if BS2CoopGuestInventory.instance_variable_get(:@pending) || BS2CoopGuestCharacter.instance_variable_get(:@pending)
       return unless BS2CoopGuestInventory.export==bag[:bag] && BS2CoopGuestCharacter.export==ch[:character]
       accepted= !$game_party.battle_members.include?(actor) || !BS2CoopGuestSlot.battle_active?
-      accepted &&= $game_map.map_id!=s[:map] && original_event?(s[:map],s[:event],s[:troop])
+      accepted &&= host_independent_available?(s) && original_event?(s[:map],s[:event],s[:troop])
       @host_response=s[:id] if command('approve',[s[:id],accepted ? 1 : 0,bag[:revision],ch[:revision]])
       log('SOLO_HOST_APPROVAL',s[:id],accepted)
     elsif s[:phase]=='finished' && @host_applied!=s[:id] && BS2Progress.safe_map? && !BS2CoopGuestSlot.battle_active?

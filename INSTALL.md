@@ -74,7 +74,7 @@ python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\
 
 ### Участие в бою
 
-Если второй игрок стоит на расстоянии до 5 клеток, он автоматически вступает в бой. Если дальше — остаётся на карте. Подойди к метке `BATTLE`, чтобы присоединиться к уже начатому сражению. Для побега используй обычную команду Escape на своём ходу. После побега можно вернуться, сначала отойдя за пределы радиуса: после этого подойди обратно. Если другой игрок всё ещё выбирает действие, вступление дождётся безопасной границы хода. На разных картах можно одновременно сражаться отдельно: гость поддерживает 11 проверенных обычных встреч. После боя гостя дождись завершения боя хоста, чтобы зафиксировать результат. Побег не выдаёт награду; поражение пока возвращает героя с 1 HP. Вступить в самостоятельный бой гостя хост пока не может. Два самостоятельных боя на одной карте ещё не поддерживаются.
+Если второй игрок стоит на расстоянии до 5 клеток, он автоматически вступает в бой. Если дальше — остаётся на карте. Подойди к метке `BATTLE`, чтобы присоединиться к уже начатому сражению. Для побега используй обычную команду Escape на своём ходу. После побега можно вернуться, сначала отойдя за пределы радиуса: после этого подойди обратно. Если другой игрок всё ещё выбирает действие, вступление дождётся безопасной границы хода. На разных картах можно одновременно сражаться отдельно: гость поддерживает 11 проверенных обычных встреч. После боя гостя дождись завершения боя хоста, чтобы зафиксировать результат. Побег не выдаёт награду; поражение пока возвращает героя с 1 HP. Вступить в самостоятельный бой гостя хост пока не может. На одной карте гость может начать отдельный бой с другим врагом дальше 5 клеток от начатого боя хоста. Метка `GUEST BATTLE` показывает отдельный бой гостя; хост пока не может вступить в него.
 
 ### 4. Сохранение и обновление
 
@@ -159,7 +159,7 @@ Enter the same session password on both PCs (at least 12 characters). Click OK i
 
 ### Joining and escaping battles
 
-If the other player is within 5 tiles, they join automatically. If farther away, they remain on the map. Approach the `BATTLE` marker to join an ongoing fight. Use Escape on your own turn to flee. To rejoin after fleeing, first leave the battle radius and then return. If the other player is choosing an action, joining waits for a safe point. On different maps the players can fight separately (11 reviewed guest encounters). The guest result is finalized when the host finishes its fight. Escape awards no loot; defeat currently returns the character with 1 HP. The host cannot yet join a guest-owned fight; simultaneous independent fights on the same map are not supported.
+If the other player is within 5 tiles, they join automatically. If farther away, they remain on the map. Approach the `BATTLE` marker to join an ongoing fight. Use Escape on your own turn to flee. To rejoin after fleeing, first leave the battle radius and then return. If the other player is choosing an action, joining waits for a safe point. On different maps the players can fight separately (11 reviewed guest encounters). The guest result is finalized when the host finishes its fight. Escape awards no loot; defeat currently returns the character with 1 HP. The host cannot yet join a guest-owned fight; on the same map the guest can start a different battle if more than five tiles away from the host’s existing fight. The `GUEST BATTLE` marker identifies the independent guest fight.
 
 ### 4. Saving and updating
 

@@ -30,7 +30,13 @@ class SoloBattle:
     def _separated(self,session,m):
         if session.online()!={1,2}:return False
         a,b=(session.players[i].pos for i in (1,2))
-        return bool(a and b and a['map_id']!=m and b['map_id']==m)
+        if not a or not b or b['map_id']!=m:return False
+        if a['map_id']!=m:return True
+        # A second encounter may start on the same map only while the host
+        # owns a different active fight and the guest is outside its join radius.
+        observed=session.observed_battle
+        loc=observed.location
+        return bool(observed.state=='active' and observed.guest_actor==0 and loc and loc[0]==m and abs(b['x']-loc[1])+abs(b['y']-loc[2])>5)
     def _not_shared(self,session):
         b=session.observed_battle
         return not (b.state=='active' and b.guest_actor) and not (session.battle and session.battle.status=='active')
@@ -40,9 +46,9 @@ class SoloBattle:
         if not all(integer(v,1,999999) for v in (m,e,t)) or SOLO_EVENTS.get((m,e))!=t or (m,e) not in session.event_intents.allowed:raise CommandError('unreviewed solo encounter')
         key=f'ss.{m}.{e}.D'
         if key not in session.progress.rules or session.progress.values.get(key) is True:raise CommandError('encounter already cleared or unavailable')
-        if not self._separated(session,m) or not self._not_shared(session) or session.event_intents.snapshot() or session.guest_character._pending():raise CommandError('solo encounter requires separated available players')
+        if not self._separated(session,m) or not self._not_shared(session) or session.event_intents.snapshot() or session.guest_character._pending():raise CommandError('solo encounter requires separate available players')
         br,cr=msg.get('bag_revision'),msg.get('character_revision')
-        if not session.guest_bag.bag or not session.guest_character.value or not integer(br,session.guest_bag.revision,session.guest_bag.revision) or not integer(cr,session.guest_character.revision,session.guest_character.revision):raise CommandError('guest state not synchronized')
+        if not session.guest_bag.bag or not session.guest_character.value or not integer(br,1,session.guest_bag.revision) or not integer(cr,1,session.guest_character.revision):raise CommandError('guest state not synchronized')
         self.last_id+=1;self.record=dict(id=self.last_id,phase='requested',map_id=m,event_id=e,troop=t,bag_revision=br,character_revision=cr,created=self.clock(),battle_result=-1)
         return True
     def approve(self,slot,msg,session):

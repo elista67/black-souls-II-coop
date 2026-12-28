@@ -89,6 +89,7 @@ module BS2CoopMapView
   end
   def self.update(scene)
     update_battle_marker(scene) if $game_map
+    update_guest_battle_marker(scene) if $game_map
     return if scene.instance_variable_get(:@bs2_coop_view_failed)
     return unless $game_map && $game_player
     frames=scene.instance_variable_get(:@bs2_coop_view_frames).to_i+1
@@ -154,9 +155,31 @@ module BS2CoopMapView
   rescue StandardError=>e
     log('BATTLE_MARKER_ERROR '+e.class.to_s)
   end
+  # A separate guest-owned fight is a different marker, not a joinable host fight.
+  def self.update_guest_battle_marker(scene)
+    marker=scene.instance_variable_get(:@bs2_guest_solo_marker)
+    s=defined?(BS2CoopSolo) ? BS2CoopSolo.state : nil
+    peer=read_peer($game_map.map_id) if s && s[:role]==1 && s[:phase]=='active' && s[:map]==$game_map.map_id
+    unless peer && peer[0]==2
+      marker.visible=false if marker && !marker.disposed?;return
+    end
+    if !marker || marker.disposed?
+      marker=Sprite.new;marker.bitmap=Bitmap.new(132,28);marker.instance_variable_set(:@bs2_owned_bitmap,true)
+      b=marker.bitmap;b.fill_rect(0,0,132,23,Color.new(4,28,33,210));b.font.size=15;b.font.bold=true;b.font.color=Color.new(120,225,230)
+      b.draw_text(0,0,132,22,'GUEST BATTLE',1);b.fill_rect(63,23,6,5,Color.new(95,210,220));marker.z=210;marker.ox=66;marker.oy=28
+      scene.instance_variable_set(:@bs2_guest_solo_marker,marker)
+    end
+    marker.x=($game_map.adjust_x(peer[1])*32+16).to_i;marker.y=($game_map.adjust_y(peer[2])*32).to_i
+    marker.visible=marker.x>=-66 && marker.x<=Graphics.width+66 && marker.y>=-28 && marker.y<=Graphics.height+28
+  rescue StandardError=>e
+    marker.visible=false if marker && !marker.disposed?
+    log('GUEST_BATTLE_MARKER_ERROR '+e.class.to_s)
+  end
   def self.cleanup(scene)
     dispose(scene.instance_variable_get(:@bs2_coop_view_sprite))
     dispose(scene.instance_variable_get(:@bs2_battle_marker))
+    dispose(scene.instance_variable_get(:@bs2_guest_solo_marker))
+    scene.instance_variable_set(:@bs2_guest_solo_marker,nil)
     scene.instance_variable_set(:@bs2_battle_marker,nil)
     scene.instance_variable_set(:@bs2_coop_view_sprite,nil)
   rescue StandardError

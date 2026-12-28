@@ -4,6 +4,11 @@
 
 ## Русский
 
+### v0.30-alpha
+- Когда хост уже сражается, гость может начать другой проверенный бой на той же карте дальше пяти клеток. На расстоянии до пяти сохраняется совместное вступление; один и тот же противник не запускается в двух боях, даже при различии координат у клиентов.
+- Отдельная метка `GUEST BATTLE` у хоста показывает текущий бой гостя. Вступление хоста в локальный бой гостя и обратный порядок двух самостоятельных боев на одной карте ещё в разработке.
+- В реальном движке подтверждены отдельные бои на одной карте, победа гостя, отклонение повторного боя с тем же противником и отображение метки. 118 автоматических тестов.
+
 ### v0.29-alpha
 - Экспериментальные независимые бои на разных картах: гость запускает 11 проверенных обычных встреч в собственном игровом движке, хост может сражаться параллельно. Победа, побег, поражение и передача результата проверены в двух движках; старый совместный бой и отдельный побег не сломались.
 - Исправлено число слотов экипировки копии гостевого персонажа на хосте (проверены восемь слотов героя). Отдельная награда гостя сохраняется после завершения боя хоста.
@@ -49,6 +54,11 @@
 ---
 
 ## English
+
+### v0.30-alpha
+- While the host is already fighting, the guest can start a different reviewed encounter on the same map more than five tiles away. Within five tiles, the existing co-op join remains; the same enemy cannot be leased into two fights even if client coordinates differ.
+- The host sees a separate `GUEST BATTLE` map marker. Host joining a guest-native fight and the reverse order of independent fights on the same map remain in development.
+- Real-engine same-map independent battles, guest victory, same-enemy denial and the marker were verified. 118 automated tests.
 
 ### v0.29-alpha
 - Experimental independent battles on separate maps: the guest starts 11 reviewed ordinary encounters in its own real game engine, while the host can fight in parallel. Victory, escape, defeat and state handoff verified in two engines; existing shared combat and individual escape regression passed.
