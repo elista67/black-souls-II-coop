@@ -1,0 +1,44 @@
+import unittest
+from server import Session,Player
+from gameplay import CommandError
+from story_event_rules import ALL_EVENT_RULES
+from story_progress_rules import STORY_RULES
+from solo_battle import SOLO_EVENTS
+
+class SoloBattleTests(unittest.TestCase):
+    def setUp(self):
+        self.s=Session(progress_rules=STORY_RULES,event_rules=ALL_EVENT_RULES)
+        self.a=Player(1,'Host','a',object(),dict(map_id=47,x=3,y=4));self.b=Player(2,'Guest','b',object(),dict(map_id=51,x=18,y=46));self.s.players={1:self.a,2:self.b}
+        self.bag={'gold':100,'entries':[['item',1,3]]};self.char={'template':10,'class_id':9,'level':1,'exp':0,'hp':100,'mp':20,'tp':0,'equips':[[0,'none',0]]}
+        self.s.guest_bag.offer(2,{'bag':self.bag},self.s.online());self.s.guest_character.offer(2,{'character':self.char},self.s.online())
+        self.req=dict(type='solo_request',map_id=51,event_id=13,troop=1,bag_revision=1,character_revision=1)
+    def active(self):
+        self.s.command(self.b,self.req);self.s.command(self.a,dict(type='solo_approve',lease_id=1,accepted=True,bag_revision=1,character_revision=1))
+        self.assertEqual(self.s.solo.current()['phase'],'active')
+    def finish(self,result=0,**changes):
+        bag={'gold':110 if result==0 else 100,'entries':[['item',1,2]]};char=dict(self.char,hp=55,exp=20 if result==0 else 0)
+        msg=dict(type='solo_finish',lease_id=1,result=result,bag=bag,character=char);msg.update(changes);return self.s.command(self.b,msg)
+    def test_guest_native_result_commits_both_states_and_flag_once(self):
+        self.active();self.s.command(self.a,dict(type='battle_observe',seq=1,event='start',troop=129,location=[47,3,4],guest_actor=0))
+        self.finish();self.assertEqual(self.s.solo.current()['phase'],'finished');self.assertEqual(self.s.guest_bag.bag['gold'],110);self.assertEqual(self.s.guest_character.value['hp'],55);self.assertTrue(self.s.progress.values['ss.51.13.D']);self.assertEqual(self.s.observed_battle.state,'active')
+        with self.assertRaises(CommandError):self.finish()
+        with self.assertRaises(CommandError):self.s.command(self.b,dict(type='solo_ack',lease_id=1))
+        self.s.command(self.a,dict(type='solo_ack',lease_id=1));self.assertFalse(self.s.solo.locked())
+        with self.assertRaises(CommandError):self.s.command(self.b,self.req)
+    def test_escape_commits_spending_without_clear_flag_or_rewards(self):
+        self.active();self.finish(1);self.assertFalse(self.s.progress.values.get('ss.51.13.D'));self.assertEqual(self.s.guest_bag.bag['gold'],100);self.assertEqual(self.s.guest_bag.bag['entries'],[['item',1,2]])
+    def test_nonowners_unreviewed_stale_and_shared_battle_rejected(self):
+        for p,msg in [(self.a,self.req),(self.b,dict(self.req,troop=3)),(self.b,dict(self.req,event_id=999)),(self.b,dict(self.req,bag_revision=2))]:
+            with self.assertRaises(CommandError):self.s.command(p,msg)
+        self.s.command(self.a,dict(type='battle_observe',seq=1,event='start',troop=129,location=[47,3,4],guest_actor=201))
+        with self.assertRaises(CommandError):self.s.command(self.b,self.req)
+    def test_reserved_guest_cannot_join_host_battle_or_be_overwritten(self):
+        self.active()
+        for msg in [dict(type='guest_bag_update',expected_revision=1,bag=self.bag),dict(type='guest_character_update',expected_revision=1,character=self.char),dict(type='battle_observe',seq=1,event='start',troop=129,location=[47,3,4],guest_actor=201),dict(type='world_patch',expected_revision=0,entries=[['ss.51.13.D',True]])]:
+            with self.assertRaises(CommandError):self.s.command(self.a,msg)
+        with self.assertRaises(CommandError):self.finish(character=dict(self.char,template=11))
+        self.assertEqual(self.s.guest_bag.revision,1)
+    def test_cancel_on_revision_race_and_disconnect(self):
+        self.s.command(self.b,self.req);self.s.command(self.a,dict(type='guest_character_update',expected_revision=1,character=dict(self.char,tp=1)))
+        self.s.command(self.a,dict(type='solo_approve',lease_id=1,accepted=True,bag_revision=1,character_revision=1));self.assertFalse(self.s.solo.locked());self.assertEqual(self.s.solo.last_result['outcome'],'cancelled')
+        self.s.command(self.b,dict(self.req,character_revision=2));self.s.command(self.a,dict(type='solo_approve',lease_id=2,accepted=True,bag_revision=1,character_revision=2));self.s.solo.disconnect(2);self.assertFalse(self.s.solo.locked())

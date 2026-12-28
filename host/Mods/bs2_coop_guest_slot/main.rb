@@ -45,6 +45,7 @@ module BS2CoopGuestSlot
     nil
   end
   def self.near_peer?(origin=nil)
+    return false if defined?(BS2CoopSolo) && BS2CoopSolo.host_locked?
     origin ||= [$game_map.map_id,$game_player.x,$game_player.y] if $game_map && $game_player
     peer=peer_position
     !!(origin && peer && peer[0]==origin[0] && (peer[1]-origin[1]).abs+(peer[2]-origin[2]).abs<=JOIN_DISTANCE)

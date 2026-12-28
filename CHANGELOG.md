@@ -4,6 +4,11 @@
 
 ## Русский
 
+### v0.29-alpha
+- Экспериментальные независимые бои на разных картах: гость запускает 11 проверенных обычных встреч в собственном игровом движке, хост может сражаться параллельно. Победа, побег, поражение и передача результата проверены в двух движках; старый совместный бой и отдельный побег не сломались.
+- Исправлено число слотов экипировки копии гостевого персонажа на хосте (проверены восемь слотов героя). Отдельная награда гостя сохраняется после завершения боя хоста.
+- Ограничения: вступление хоста в отдельный бой гостя и два отдельных боя на одной карте ещё не поддерживаются. При поражении в самостоятельном бою гость пока возвращается на карту с 1 HP; полноценный сценарий гибели позже. 115 автоматических тестов.
+
 ### v0.28-alpha
 - 40 проверенных одноразовых находок на шести картах теперь можно подбирать на разных локациях вне боя. Один игрок подбирает, награду получают оба; повторный подбор не выдаёт предметы снова.
 - В двух настоящих клиентах проверены находка гостя на другой карте, находка хоста, повторный запрос и последующее посещение карты хостом. Проверка подбора на одной карте также прошла; 107 автоматических тестов.
@@ -44,6 +49,11 @@
 ---
 
 ## English
+
+### v0.29-alpha
+- Experimental independent battles on separate maps: the guest starts 11 reviewed ordinary encounters in its own real game engine, while the host can fight in parallel. Victory, escape, defeat and state handoff verified in two engines; existing shared combat and individual escape regression passed.
+- Fixed guest clone equipment slots on the host (eight-slot actor verified). Guest rewards are finalized once the host finishes its fight.
+- Limits: host joining a guest-owned battle and simultaneous independent battles on the same map are not yet supported. Solo defeat temporarily returns the guest to the map with 1 HP; the full original death sequence is pending. 115 automated tests.
 
 ### v0.28-alpha
 - The 40 reviewed one-time pickups on six maps now work across separate maps outside battle. Both players get the fixed reward once, whichever player collects it.

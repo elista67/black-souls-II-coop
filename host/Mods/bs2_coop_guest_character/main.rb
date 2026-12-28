@@ -62,9 +62,23 @@ module BS2CoopGuestCharacter
     actor=$game_actors[BS2CoopGuestSlot.guest_id]
     actor ? capture(actor,@template) : nil
   end
+  # Some original actor IDs use alternate equipment layouts. Keep that
+  # layout on the disposable guest clone rather than falling back to five slots.
+  def self.bind_template_slots(actor,template)
+    return false unless actor && $data_actors[template]
+    actor.instance_variable_set(:@bs2_template_actor_id,template)
+    slots=actor.equip_slots
+    items=actor.instance_variable_get(:@equips)
+    return false unless items.is_a?(Array) && slots.length<=16 && items.length<=slots.length
+    items << Game_BaseItem.new while items.length<slots.length
+    true
+  end
   def self.import_checkpoint(value)
     return false unless value.is_a?(Hash) && value[:template].is_a?(Integer) && value[:template]>0
     @template=value[:template]
+    if defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id && $game_actors
+      return false unless bind_template_slots($game_actors[BS2CoopGuestSlot.guest_id],@template)
+    end
     true
   end
   def self.initial_state
@@ -100,6 +114,7 @@ module BS2CoopGuestCharacter
     state=initial_state
     return false unless state && profile && state[:template]==profile[:actor] && state[:class_id]==profile[:class_id]
     @template=state[:template]
+    return false unless bind_template_slots(actor,@template)
     ok=if defined?(BS2CoopGuestInventory)
       BS2CoopGuestInventory.with_bag{apply(actor,state,true)}
     else
@@ -229,6 +244,7 @@ module BS2CoopGuestCharacter
     nil
   end
   def self.host_tick
+    return if defined?(BS2CoopSolo) && BS2CoopSolo.host_combat_locked?
     state=read_state
     return unless state && state[:role]==1
     @role=1;receipt
@@ -243,6 +259,7 @@ module BS2CoopGuestCharacter
     log('HOST_CHARACTER_ERROR',e.class,e.message)
   end
   def self.guest_tick
+    return if defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
     state=read_state
     return unless state && state[:role]==2 && defined?(BS2Progress) && BS2Progress.saving_blocked? && $game_party
     return if defined?(BS2CoopNativePreview) && BS2CoopNativePreview.active?
@@ -317,6 +334,22 @@ if defined?(Game_Actor) && Game_Actor.method_defined?(:change_equip)
         return
       end
       bs2_character_orig_change_equip(slot,item)
+    end
+  end
+end
+
+if defined?(Game_Actor) && Game_Actor.method_defined?(:equip_slots)
+  class Game_Actor
+    alias_method :bs2_template_slots_original,:equip_slots
+    def equip_slots(*args,&block)
+      return bs2_template_slots_original(*args,&block) unless @bs2_template_actor_id
+      original_id=@actor_id
+      begin
+        @actor_id=@bs2_template_actor_id
+        bs2_template_slots_original(*args,&block)
+      ensure
+        @actor_id=original_id
+      end
     end
   end
 end

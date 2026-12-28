@@ -71,6 +71,7 @@ module BS2CoopEventInteraction
     end
   end
   def self.pickup_ready?(map,id)
+    return false if defined?(BS2CoopSolo) && BS2CoopSolo.host_locked?
     return false unless defined?(BS2CoopGuestInventory) && BS2CoopGuestInventory.ready?
     bag=BS2CoopGuestInventory.export
     return false unless bag

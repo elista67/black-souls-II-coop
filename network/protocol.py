@@ -5,7 +5,7 @@ import json
 VERSION = 2
 SMALL_FRAME = 4096
 MAX_FRAME = 65536
-LARGE_TYPES = frozenset(('guest_bag_offer','guest_bag_update','guest_bag_status'))
+LARGE_TYPES = frozenset(('guest_bag_offer','guest_bag_update','guest_bag_status','solo_finish'))
 
 class ProtocolError(ValueError):
     pass

@@ -24,6 +24,7 @@ from guest_bag_ipc import read_bag_command,encode_bag
 from guest_character_ipc import read_character_command,encode_character,read_equip_command
 from dialogue_ipc import read_report as read_dialogue,encode_status as encode_dialogue,read_cursor
 import secrets
+from solo_ipc import read_solo_command,encode_solo
 
 POLL = 0.1
 
@@ -111,7 +112,7 @@ def publish_receipt(path,msg):
     reason=msg.get('reason','').replace('\t',' ').replace('\n',' ')
     write_atomic(path,f'{req}\t{status}\t{reason}\n')
 
-async def run_bridge(host, port, name, folder, password='', resume=None, ready=None, progress_enabled=False,event_enabled=False,checkpoint_repo=None,build_id=None,resume_token_file=None,bag_enabled=False,dialogue_enabled=False,character_enabled=False):
+async def run_bridge(host, port, name, folder, password='', resume=None, ready=None, progress_enabled=False,event_enabled=False,checkpoint_repo=None,build_id=None,resume_token_file=None,bag_enabled=False,dialogue_enabled=False,character_enabled=False,solo_enabled=False):
     folder=Path(folder)
     folder.mkdir(parents=True,exist_ok=True)
     c=Client()
@@ -185,6 +186,23 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
     if character_enabled:
         older_character={v['request_id'] for v in (read_character_command(character_offer,False),read_character_command(character_update,True)) if v}
         write_atomic(character_file,encode_character('connecting',0))
+    solo_file=folder/'solo-status.tsv';solo_command=folder/'solo-command.tsv';solo_receipt=folder/'solo-receipt.tsv'
+    initial_solo=read_solo_command(solo_command) if solo_enabled else None
+    if solo_enabled:write_atomic(solo_file,encode_solo('connecting',0))
+    async def solo_loop():
+        last=(initial_solo or {}).get('request_id')
+        while True:
+            cmd=read_solo_command(solo_command)
+            if cmd and cmd['request_id']!=last:
+                last=cmd.pop('request_id');kind=cmd.pop('type')
+                try:
+                    response=await progress_request(kind,**cmd);response['request_id']=last
+                except ProtocolError as exc:
+                    response={'type':'command_error','request_id':last,'reason':str(exc)}
+                publish_receipt(solo_receipt,response)
+            status=await progress_request('solo_status')
+            write_atomic(solo_file,encode_solo('online',c.id,status))
+            await asyncio.sleep(.15)
     async def progress_request(request_type,**fields):
         req=secrets.token_hex(16)
         fut=asyncio.get_running_loop().create_future()
@@ -419,6 +437,7 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
         if bag_enabled:tasks.append(asyncio.create_task(bag_loop()))
         if dialogue_enabled:tasks.append(asyncio.create_task(dialogue_loop()))
         if character_enabled:tasks.append(asyncio.create_task(character_loop()))
+        if solo_enabled:tasks.append(asyncio.create_task(solo_loop()))
         if checkpoint_repo is not None and c.id==1:tasks.append(asyncio.create_task(checkpoint_loop()))
         done,_=await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
         for task in done:
@@ -435,6 +454,7 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
         if bag_enabled:write_atomic(bag_state_file,encode_bag('offline',c.id or 0))
         if dialogue_enabled:write_atomic(dialogue_in,encode_dialogue('offline',c.id or 0))
         if character_enabled:write_atomic(character_file,encode_character('offline',c.id or 0))
+        if solo_enabled:write_atomic(solo_file,encode_solo('offline',c.id or 0))
         if pending is not None:
             write_atomic(receipt,f'{pending}\tunknown\tconnection ended before receipt\n')
 

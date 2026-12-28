@@ -71,6 +71,7 @@ module BS2CoopNativePreview
     {:seq=>obs[0][3].to_i,:troop=>troop,:actors=>actors,:enemies=>enemies,:participation=>meta,:escape=>escape,:bgm=>cue}
   end
   def self.enter(auto=false)
+    return if defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
     snap=snapshot
     return if @active || !snap || !$game_party || !$game_player || $game_message.busy? || $game_map.interpreter.running?
     meta=snap[:participation]

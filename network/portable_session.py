@@ -12,7 +12,7 @@ from story_progress_rules import STORY_RULES
 from process_guard import guard_game
 from protocol import MAX_FRAME
 from server import Session
-BUILD_TAG=b'BS2-coop-v0.28-alpha'
+BUILD_TAG=b'BS2-coop-v0.29-alpha'
 EXPECTED_ORIGINAL='7300a583afbf5227b634575de83abfb4c11d6e0105c6581755a4ea919c9d633b'
 EXPECTED_PATCHED='cd567d0adf19f2bc90f69ee322ab9ed4a6b6e96dd323b215e7e0fcd8432d2182'
 PRIVATE_NETS=tuple(ipaddress.ip_network(v) for v in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','100.64.0.0/10','fc00::/7'))
@@ -37,14 +37,14 @@ def game_fingerprint(folder):
 def prepare(folder,work,role):
     folder=Path(folder).resolve();work=Path(work).resolve()
     if not (folder/'Game.exe').is_file():raise ValueError('Game.exe missing')
-    required=['bs2_coop_probe','bs2_coop_event_interaction','bs2_coop_shared_event','bs2_coop_avatar','bs2_coop_map','bs2_coop_guest_inventory','bs2_coop_dialogue','bs2_coop_guest_character']
+    required=['bs2_coop_probe','bs2_coop_event_interaction','bs2_coop_shared_event','bs2_coop_avatar','bs2_coop_map','bs2_coop_guest_inventory','bs2_coop_dialogue','bs2_coop_guest_character','bs2_coop_solo']
     required+=['bs2_coop_host_attack','bs2_coop_guest_slot','bs2_coop_checkpoint'] if role=='host' else ['bs2_coop_native_preview','bs2_coop_follow_host']
     for name in required:
         if not (folder/'Mods'/name/'main.rb').is_file():raise ValueError('required '+role+' mod missing: '+name)
     fingerprint=game_fingerprint(folder)
     ipc=folder/'Mods'/'bs2_coop_probe'
     # Clear only our own transient files, not saves or game assets.
-    for name in ('position.tsv','avatar.tsv','event-report.tsv','event-command.tsv','guest-bag-offer.tsv','guest-bag-update.tsv','dialogue-out.tsv','dialogue-cursor.tsv','guest-character-offer.tsv','guest-character-update.tsv','guest-equip-command.tsv'):
+    for name in ('position.tsv','avatar.tsv','event-report.tsv','event-command.tsv','guest-bag-offer.tsv','guest-bag-update.tsv','dialogue-out.tsv','dialogue-cursor.tsv','guest-character-offer.tsv','guest-character-update.tsv','guest-equip-command.tsv','solo-command.tsv'):
         write_atomic(ipc/name,'')
     profile=work/'profile';temp=work/'temp'
     appdata=profile/'AppData'/'Roaming';local=profile/'AppData'/'Local'
@@ -69,7 +69,7 @@ async def host(args,password):
     try:
         # Reserve host slot locally before exposing the private-network listener.
         ready=asyncio.Event()
-        task=asyncio.create_task(run_bridge('127.0.0.1',port,args.name,ipc,password=password,ready=ready,progress_enabled=True,event_enabled=True,checkpoint_repo=repo,build_id=build,resume_token_file=work/'host-token.txt',bag_enabled=True,dialogue_enabled=True,character_enabled=True))
+        task=asyncio.create_task(run_bridge('127.0.0.1',port,args.name,ipc,password=password,ready=ready,progress_enabled=True,event_enabled=True,checkpoint_repo=repo,build_id=build,resume_token_file=work/'host-token.txt',bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True))
         await asyncio.wait_for(ready.wait(),5)
         if str(addr)!='127.0.0.1':
             lan=await asyncio.start_server(s.handle,str(addr),port,limit=MAX_FRAME)
@@ -90,7 +90,7 @@ async def guest(args,password):
         resume=token_file.read_text(encoding='ascii').strip()
         if not 16<=len(resume)<=128:raise ValueError('invalid local reconnect token')
     ready=asyncio.Event()
-    task=asyncio.create_task(run_bridge(str(addr),args.port,args.name,ipc,password=password,resume=resume,ready=ready,progress_enabled=True,event_enabled=True,build_id=build,resume_token_file=token_file,bag_enabled=True,dialogue_enabled=True,character_enabled=True))
+    task=asyncio.create_task(run_bridge(str(addr),args.port,args.name,ipc,password=password,resume=resume,ready=ready,progress_enabled=True,event_enabled=True,build_id=build,resume_token_file=token_file,bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True))
     try:
         # If connection fails immediately, don't start an offline game window.
         waiter=asyncio.create_task(ready.wait())

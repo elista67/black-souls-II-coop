@@ -17,6 +17,7 @@ from event_intents import EventIntents,TTL
 from guest_bag import GuestBag
 from guest_character import GuestCharacter
 from dialogue import Dialogue
+from solo_battle import SoloBattle
 
 @dataclass
 class Player:
@@ -43,6 +44,7 @@ class Session:
         self.guest_bag=GuestBag()
         self.guest_character=GuestCharacter()
         self.dialogue=Dialogue()
+        self.solo=SoloBattle()
         self.battle = None
         self.observed_battle = BattleObservation()
         self.battle_input = BattleInputQueue()
@@ -57,6 +59,21 @@ class Session:
         return {i for i,p in self.players.items() if p.writer is not None}
 
     def command(self, player, msg):
+        kind=msg['type']
+        if kind=='solo_request':return self.solo.request(player.slot,msg,self)
+        if kind=='solo_approve':return self.solo.approve(player.slot,msg,self)
+        if kind=='solo_finish':return self.solo.finish(player.slot,msg,self)
+        if kind=='solo_ack':return self.solo.ack(player.slot,msg)
+        if kind=='solo_cancel':return self.solo.cancel(player.slot,msg)
+        if self.solo.locked():
+            if kind in ('event_request','guest_equip_request','guest_equip_resolve'):
+                raise CommandError('guest occupied by solo battle')
+            if kind=='battle_observe' and (msg.get('event')=='join' or msg.get('event')=='start' and msg.get('guest_actor',0)):
+                raise CommandError('guest reserved for solo battle')
+            if self.solo.combat_locked() and kind in ('guest_bag_update','guest_character_update'):
+                raise CommandError('guest state reserved for solo battle')
+            if kind=='world_patch' and isinstance(msg.get('entries'),list) and any(isinstance(row,list) and len(row)==2 and row[0]==self.solo.flag() for row in msg['entries']):
+                raise CommandError('solo battle owns this event flag')
         if msg['type']=='battle_observe':
             if player.slot!=1:
                 raise CommandError('only host may report observed battles')
@@ -123,6 +140,7 @@ class Session:
         raise ProtocolError('unknown message type')
 
     def world_query(self,msg):
+        if msg['type']=='solo_status':return self.solo.snapshot()
         if msg['type']=='dialogue_status':
             host=self.players.get(1)
             return self.dialogue.snapshot(self.online(),host.pos['map_id'] if host and host.pos else None)
@@ -249,7 +267,7 @@ class Session:
                         if request is not None and (not isinstance(request,str) or not 1<=len(request)<=32 or not request.isascii() or not request.isalnum()):
                             raise ProtocolError('invalid request ID')
                         try:
-                            if msg['type'] in ('world_info','world_page','world_delta','event_status','battle_options','guest_bag_status','dialogue_status','guest_character_status'):
+                            if msg['type'] in ('world_info','world_page','world_delta','event_status','battle_options','guest_bag_status','dialogue_status','guest_character_status','solo_status'):
                                 if request is None:raise CommandError('world query needs request ID')
                                 response=self.world_query(msg)
                                 await send(writer,dict(response,request_id=request))
@@ -257,7 +275,7 @@ class Session:
                             # Disk commits can be slow on a busy Windows drive.
                             # Keep the event loop responsive while the existing
                             # session lock preserves command order.
-                            if msg['type'] in ('progress_set','battle_action','world_patch'):
+                            if msg['type'] in ('progress_set','battle_action','world_patch','solo_finish'):
                                 changed=await asyncio.to_thread(self.command,player,msg)
                             else:
                                 changed=self.command(player,msg)
@@ -278,6 +296,7 @@ class Session:
             async with self.lock:
                 if player and player.writer is writer:
                     player.writer = None
+                    self.solo.disconnect(player.slot)
                     await self.broadcast()
             self.connections.discard(writer)
             writer.close()

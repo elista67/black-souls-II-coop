@@ -129,6 +129,7 @@ module BS2Progress
       return unless check_receipt
       rows=[]
       RULES.each do |key,parts|
+        next if defined?(BS2CoopSolo) && BS2CoopSolo.owns_flag?(parts)
         next unless rule_applies?(parts)
         val=local_value(parts)
         next unless valid_value?(parts,val)
@@ -137,6 +138,7 @@ module BS2Progress
       publish(data[:revision],rows)
     elsif @enabled
       RULES.each do |key,parts|
+        next if defined?(BS2CoopSolo) && BS2CoopSolo.owns_flag?(parts)
         next unless values.has_key?(key) && rule_applies?(parts)
         val=values[key]
         next if local_value(parts)==val

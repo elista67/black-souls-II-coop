@@ -75,6 +75,7 @@ module BS2CoopFollowHost
     tick
   end
   def self.tick
+    return if defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
     return unless @enabled && $game_map
     pos=host_position
     unless pos

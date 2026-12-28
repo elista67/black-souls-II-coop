@@ -141,6 +141,7 @@ module BS2CoopGuestInventory
     end
   end
   def self.tick
+    return if defined?(BS2CoopSolo) && BS2CoopSolo.host_combat_locked?
     return unless $game_party && @depth==0
     state=read_state
     return unless state
@@ -159,6 +160,7 @@ module BS2CoopGuestInventory
     log('BAG_TICK_ERROR',e.class,e.message)
   end
   def self.map_tick
+    return if defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
     state=read_state
     return unless state && state[:role]==2 && defined?(BS2Progress) && BS2Progress.saving_blocked? && $game_party
     @role=2

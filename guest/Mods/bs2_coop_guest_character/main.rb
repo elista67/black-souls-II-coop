@@ -229,6 +229,7 @@ module BS2CoopGuestCharacter
     nil
   end
   def self.host_tick
+    return if defined?(BS2CoopSolo) && BS2CoopSolo.host_combat_locked?
     state=read_state
     return unless state && state[:role]==1
     @role=1;receipt
@@ -243,6 +244,7 @@ module BS2CoopGuestCharacter
     log('HOST_CHARACTER_ERROR',e.class,e.message)
   end
   def self.guest_tick
+    return if defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
     state=read_state
     return unless state && state[:role]==2 && defined?(BS2Progress) && BS2Progress.saving_blocked? && $game_party
     return if defined?(BS2CoopNativePreview) && BS2CoopNativePreview.active?
