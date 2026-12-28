@@ -13,6 +13,10 @@ module BS2CoopEventInteraction
   PICKUP_POSITIONS={[29,19]=>[1,8],[37,55]=>[60,40],[37,56]=>[55,61],[37,58]=>[16,59],[37,59]=>[12,57],[37,60]=>[21,39],[37,61]=>[42,40],[37,62]=>[10,24],[37,63]=>[25,29],[37,64]=>[45,25],[37,65]=>[62,26],[37,66]=>[34,25],[37,67]=>[56,11],[37,69]=>[38,8],[37,70]=>[15,8],[37,72]=>[9,10],[37,73]=>[22,8],[37,74]=>[7,33],[47,12]=>[21,4],[47,13]=>[21,16],[47,14]=>[2,5],[47,15]=>[1,17],[47,16]=>[7,23],[51,61]=>[16,44],[51,62]=>[22,44],[51,63]=>[15,17],[51,64]=>[5,31],[51,65]=>[23,25],[52,27]=>[16,37],[53,22]=>[5,68],[53,23]=>[43,70],[53,24]=>[51,49],[53,25]=>[49,69],[53,26]=>[22,46],[53,27]=>[26,53],[53,28]=>[31,65],[53,29]=>[22,56],[53,57]=>[53,24],[53,59]=>[28,59],[53,60]=>[27,53]}
   STAGED_QUEST_PAGES={[51,95]=>[[0,[121,241,250,101,401,101,401,401,401,102,402,101,401,250,101,401,401,101,401,401,401,212,205,505,505,505,505,505,505,505,505,505,505,505,230,121,0,404,121,0],[[121,[7,7,0]],[121,[108,108,0]],[121,[7,7,1]]]]],[51,96]=>[[1,[205,505,505,212,121,0],[[121,[109,109,0]]]]],[51,97]=>[[1,[205,505,505,212,121,0],[[121,[109,109,0]]]]]}
   QUEST_PAGES.merge!(STAGED_QUEST_PAGES)
+  QUEST_PAGES[[101,16]]=[
+    [0,[123,0],[[123,['A',0]]]],[0,[123,0],[[123,['B',0]]]],[0,[123,0],[[123,['C',0]]]],[0,[123,0],[[123,['D',0]]]],
+    [0,[128,128,121,0],[[121,[506,506,0]]]]
+  ]
   STAGED_NPC_FADE=[[42,[200]],[15,[3]],[42,[150]],[15,[3]],[42,[100]],[15,[3]],[42,[50]],[15,[3]],[42,[0]],[39,[]],[37,[]],[0,[]]]
   STAGED_NPC_REVEAL=[[42,[255]],[40,[]],[0,[]]]
   ALL_KEYS=(RULES.keys+DIALOGUES+TOUCHES+PICKUPS.keys+QUEST_PAGES.keys).uniq
@@ -159,6 +163,122 @@ module BS2CoopEventInteraction
     flags=list.select{|c|[121,123].include?(c.code)}.map{|c|[c.code,c.parameters]}
     pages.any?{|t,expected,expected_flags|t==trigger && codes==expected && flags==expected_flags}
   end
+  # Map101 event16 has four irreversible native self-switch stages, then
+  # an exact two-item one-time reward and a spent page. It is not a generic
+  # pickup; do not broaden to off-map execution or partial reward pages.
+  STAGED_REWARD_EVENT=[101,16]
+  STAGED_REWARD_CHANNELS=['A','B','C','D']
+  STAGED_REWARD_ARMORS=[87,88]
+  def self.staged_reward_conditions?(page,index)
+    c=page.condition
+    return false if [c.switch2_valid,c.variable_valid,c.item_valid,c.actor_valid].any?
+    if index==0
+      !c.switch1_valid && !c.self_switch_valid
+    elsif index<=4
+      !c.switch1_valid && c.self_switch_valid && c.self_switch_ch==STAGED_REWARD_CHANNELS[index-1]
+    else
+      c.switch1_valid && c.switch1_id==506 && !c.self_switch_valid
+    end
+  end
+  def self.staged_reward_definition?(event)
+    return false unless event && event.id==16 && [event.x,event.y]==[30,29] && event.pages.length==6
+    event.pages.each_with_index.all? do |page,index|
+      next false unless page.trigger==0 && page.priority_type==(index==5 ? 0 : 1) &&
+        page.move_type==0 && !page.through && page.move_route.list.map{|c|[c.code,c.parameters]}==[[0,[]]] &&
+        staged_reward_conditions?(page,index)
+      expected=if index<4
+        [[123,[STAGED_REWARD_CHANNELS[index],0]],[0,[]]]
+      elsif index==4
+        [[128,[87,0,0,1,false]],[128,[88,0,0,1,false]],[121,[506,506,0]],[0,[]]]
+      else
+        [[0,[]]]
+      end
+      page.list.all?{|c|c.indent==0} && page.list.map{|c|[c.code,c.parameters]}==expected
+    end
+  rescue StandardError
+    false
+  end
+  def self.staged_reward_stage(e)
+    return nil unless e && !e.instance_variable_get(:@erased) && [e.x,e.y]==[30,29] && !$game_switches[506]
+    source=e.instance_variable_get(:@event)
+    return nil unless staged_reward_definition?(source)
+    flags=STAGED_REWARD_CHANNELS.map{|ch|!!$game_self_switches[[101,16,ch]]}
+    stage=flags.take_while{|v|v}.length
+    return nil unless flags==([true]*stage+[false]*(4-stage))
+    page=e.instance_variable_get(:@page)
+    list=e.instance_variable_get(:@list)
+    return nil unless page.equal?(source.pages[stage]) && list.equal?(page.list) &&
+      e.instance_variable_get(:@trigger)==0
+    stage
+  rescue StandardError
+    nil
+  end
+  def self.staged_reward_expected(bag)
+    inventory=BS2CoopGuestInventory
+    result=inventory.canonical(bag)
+    STAGED_REWARD_ARMORS.each do |id|
+      item=$data_armors[id]
+      return nil unless item
+      count=result[:armor][id].to_i
+      return nil unless count<$game_party.max_item_number(item)
+      result[:armor][id]=count+1
+    end
+    inventory.valid?(result) ? result : nil
+  end
+  def self.staged_reward_plan(event)
+    return nil unless safe_map? && staged_reward_stage(event)==4
+    return nil if defined?(BS2CoopSolo) && BS2CoopSolo.host_locked?
+    progress=defined?(BS2Progress) ? BS2Progress.read_state : nil
+    return nil unless progress && progress[:role]==1 && defined?(BS2CoopGuestInventory)
+    inventory=BS2CoopGuestInventory
+    return nil unless inventory.ready? && inventory.instance_variable_get(:@depth)==0 &&
+      !inventory.instance_variable_get(:@pending)
+    state=inventory.read_state
+    old_host=inventory.party_bag;old_guest=inventory.export
+    return nil unless state && state[:role]==1 && state[:bag] && inventory.canonical(old_guest)==state[:bag]
+    expected_host=staged_reward_expected(old_host)
+    expected_guest=inventory.with_bag{staged_reward_expected(old_guest)}
+    return nil unless expected_host && expected_guest
+    [inventory,old_host,old_guest,expected_host,expected_guest]
+  rescue StandardError
+    nil
+  end
+  def self.grant_staged_reward(event)
+    plan=staged_reward_plan(event)
+    return false unless plan
+    inventory,old_host,old_guest,expected_host,expected_guest=plan
+    begin
+      STAGED_REWARD_ARMORS.each{|id|$game_party.gain_item($data_armors[id],1,false)}
+      inventory.with_bag{STAGED_REWARD_ARMORS.each{|id|$game_party.gain_item($data_armors[id],1,false)}}
+      raise 'staged reward verification failed' unless inventory.canonical(inventory.party_bag)==expected_host &&
+        inventory.canonical(inventory.export)==expected_guest
+      # Mark spent only after both native inventory gains are verified.
+      $game_switches[506]=true
+      log('STAGED_REWARD_GRANTED',101,16,87,88)
+      true
+    rescue StandardError=>e
+      inventory.apply_party(old_host)
+      inventory.import_checkpoint(old_guest)
+      $game_switches[506]=false
+      log('STAGED_REWARD_ROLLBACK',101,16,e.class)
+      false
+    end
+  end
+  def self.staged_reward_handle_start(event)
+    return false unless $game_map && event && [$game_map.map_id,event.id]==STAGED_REWARD_EVENT
+    progress=defined?(BS2Progress) ? BS2Progress.read_state : nil
+    @staged_reward_host=true if progress && progress[:role]==1
+    # In a connected guest that has not enabled mirroring yet, never allow a
+    # local award. Once a host has connected, a stale bridge cannot bypass it.
+    return true if progress && progress[:role]==2
+    return false unless @staged_reward_host
+    return true unless progress && progress[:role]==1
+    stage=staged_reward_stage(event)
+    return true if stage.nil?
+    return false if stage<4
+    grant_staged_reward(event)
+    true
+  end
   # Map 101's two native choice branches converge on the same narrative
   # transition. Do not execute a modified page, choice structure or stale gate.
   def self.map101_transition_page?(e,map,id,list,trigger)
@@ -238,11 +358,34 @@ module BS2CoopEventInteraction
   rescue StandardError
     false
   end
+  # Early m37 NPC dialogue: original temporary presentation flag only.
+  def self.map37_intro_page?(e,list,trigger)
+    source=e.instance_variable_get(:@event)
+    page=e.instance_variable_get(:@page)
+    return false unless source && source.pages.length==4 && page.equal?(source.pages[0]) &&
+      trigger==0 && page.move_type==0 && page.priority_type==1 && !page.through
+    c=page.condition
+    return false unless c.switch1_valid && c.switch1_id==107 &&
+      ![c.switch2_valid,c.variable_valid,c.self_switch_valid,c.item_valid,c.actor_valid].any?
+    return false unless $game_switches[107] && ![7,15,197,14].any?{|id|$game_switches[id]}
+    return false unless list.map{|cmd|[cmd.code,cmd.indent]}==[121,241,250,101,401,401,401,121,0].map{|code|[code,0]}
+    return false unless list[0].parameters==[7,7,0] && list[7].parameters==[7,7,1] && list[-1].parameters==[]
+    [[1,RPG::BGM],[2,RPG::SE]].all? do |index,kind|
+      args=list[index].parameters
+      args.length==1 && args[0].is_a?(kind) && args[0].volume==100 && args[0].pitch==100
+    end
+  rescue StandardError
+    false
+  end
   def self.event_kind(e,map,id)
     return nil unless e && !e.instance_variable_get(:@erased) && e.instance_variable_get(:@page)
     list=e.instance_variable_get(:@list)
     return nil unless list
     trigger=e.instance_variable_get(:@trigger)
+    if [map,id]==STAGED_REWARD_EVENT
+      stage=staged_reward_stage(e)
+      return stage==4 ? :staged_reward : (stage.nil? ? nil : :quest)
+    end
     troops=RULES[[map,id]]
     if troops && trigger==2 && !$game_self_switches[[map,id,'D']] &&
       list.any?{|c|c.code==301 && c.parameters[0]==0 && troops.include?(c.parameters[1])}
@@ -257,6 +400,12 @@ module BS2CoopEventInteraction
       return :quest if map101_transition_page?(e,map,id,list,trigger)
     else
       return :quest if quest_page?(list,map,id,trigger)
+    end
+    if map==37 && id==75
+      source=e.instance_variable_get(:@event)
+      if source && e.instance_variable_get(:@page).equal?(source.pages[0])
+        return map37_intro_page?(e,list,trigger) ? :dialogue : nil
+      end
     end
     if CONDITIONAL_DIALOGUES.has_key?([map,id])
       return conditional_dialogue_page?(e,map,id,list,trigger) ? :dialogue : nil
@@ -278,6 +427,7 @@ module BS2CoopEventInteraction
     kind=event_kind(e,map,id)
     return nil unless kind
     return nil if kind==:pickup && !pickup_ready?(map,id)
+    return nil if kind==:staged_reward && !staged_reward_plan(e)
     return nil if e.respond_to?(:starting) && e.starting
     e
   end
@@ -397,6 +547,14 @@ module BS2CoopEventInteraction
           event=event_ready(map,id)
           guest_ok=etype!=:battle || (defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id)
           if event && event_kind(event,map,id)==etype && peer_near?(map,event) && guest_ok
+            if etype==:staged_reward
+              if grant_staged_reward(event)
+                log('HOST_EVENT_STARTED',map,id,meta[0],etype)
+              else
+                log('HOST_EVENT_ABORTED staged reward rollback',meta[0])
+              end
+              return
+            end
             event.start
             log('HOST_EVENT_STARTED',map,id,meta[0],etype)
           else
@@ -416,6 +574,7 @@ module BS2CoopEventInteraction
     d=state
     return unless d
     if d[:role]==1
+      @staged_reward_host=true
       report_all
       p=d[:intent]
       if p && !@pending && p[0]!=@last_intent
@@ -465,6 +624,7 @@ if defined?(Game_Event) && Game_Event.method_defined?(:start)
     def start(*args,&block)
       return if BS2CoopEventInteraction.host_blocks_pickup?(self)
       return if BS2CoopEventInteraction.guest_intercepts?(self)
+      return if BS2CoopEventInteraction.staged_reward_handle_start(self)
       bs2_event_interact_orig_start(*args,&block)
     end
   end

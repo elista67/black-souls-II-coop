@@ -4,6 +4,11 @@
 
 ## Русский
 
+### v0.39-alpha
+- Карта 101, событие 16: четыре этапа общего сюжетного объекта, затем одноразовая награда обоим игрокам. Награду может забрать любой. При заполненной сумке или сбое выдачи прогресс не теряется, дубликаты невозможны; старые контрольные точки поддерживаются. Проверено для обоих игроков, без утверждений о сбросе маршрута NG+.
+- Карта 37, событие 75: первая оригинальная реплика NPC теперь показывается гостю. Временный флаг презентации не синхронизируется, после реплики хост возвращается в исходное состояние.
+- Три парных игровых сценария и 178 автоматических тестов.
+
 ### v0.38-alpha
 - Добавлена синхронизация диалогов восьми проверенных событий карты 53. Ветку текста определяет игра хоста, гость видит её в штатном окне, которое закрывается вместе с хостом. Личные флаги игроков остаются раздельными.
 - 4 сценария проверены в двух копиях игры (оба значения условия, повторная реплика, второе событие); 172 автоматических теста. Остальной сюжет ещё проверяется.
@@ -91,6 +96,11 @@
 ---
 
 ## English
+
+### v0.39-alpha
+- Map 101 event 16: four shared story-object stages followed by a one-time reward for both players. Either can claim it. Full inventories and partial grant failures roll back without losing progress or duplicating rewards; existing checkpoints are supported. Both claimants tested; no claim of NG+ route-reset parity.
+- Map 37 event 75: the guest now sees the original first NPC dialogue. The temporary presentation flag remains local and is restored after the dialogue.
+- Three paired real-engine scenarios and 178 automated tests.
 
 ### v0.38-alpha
 - Added dialogue synchronization for eight reviewed events on map 53. The host's native game selects the text branch; the guest mirrors the original dialogue window and closes with the host. Personal flags remain separate.

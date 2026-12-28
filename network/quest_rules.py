@@ -3,4 +3,8 @@ QUEST_PAGES={(1, 6): [(1, [250, 101, 401, 123, 0], [(123, ['A', 0])]), (1, [250,
 # Reviewed early stages only; later reward/conditional pages remain host-only.
 STAGED_QUEST_PAGES={(51, 95): [(0, [121, 241, 250, 101, 401, 101, 401, 401, 401, 102, 402, 101, 401, 250, 101, 401, 401, 101, 401, 401, 401, 212, 205, 505, 505, 505, 505, 505, 505, 505, 505, 505, 505, 505, 230, 121, 0, 404, 121, 0], [(121, [7, 7, 0]), (121, [108, 108, 0]), (121, [7, 7, 1])])], (51, 96): [(1, [205, 505, 505, 212, 121, 0], [(121, [109, 109, 0])])], (51, 97): [(1, [205, 505, 505, 212, 121, 0], [(121, [109, 109, 0])])]}
 QUEST_PAGES.update(STAGED_QUEST_PAGES)
+STAGED_REWARD_EVENT=(101,16)
+STAGED_REWARD_PAGES=[(0,[123,0],[(123,[ch,0])]) for ch in 'ABCD']+[(0,[128,128,121,0],[(121,[506,506,0])])]
+STAGED_REWARD_ITEMS=((87,1),(88,1))
+QUEST_PAGES[STAGED_REWARD_EVENT]=STAGED_REWARD_PAGES
 QUEST_EVENTS=frozenset(QUEST_PAGES)

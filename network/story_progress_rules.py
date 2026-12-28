@@ -10,4 +10,6 @@ PRE_MAP101_STORY_RULES={**PRE_NPC_STORY_RULES,**STAGED_QUEST_RULES}
 # Host narrative transition: pending gate and committed route. Personal
 # encounter counters and equipment-dependent branches remain unsynchronized.
 MAP101_STORY_RULES={'s.501':'bool','s.502':'bool'}
-STORY_RULES={**PRE_MAP101_STORY_RULES,**MAP101_STORY_RULES}
+PRE_STAGED_REWARD_STORY_RULES={**PRE_MAP101_STORY_RULES,**MAP101_STORY_RULES}
+STAGED_REWARD_RULES={**{f'ss.101.16.{ch}':'bool' for ch in 'ABCD'},'s.506':'bool'}
+STORY_RULES={**PRE_STAGED_REWARD_STORY_RULES,**STAGED_REWARD_RULES}
