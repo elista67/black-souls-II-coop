@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from time import monotonic
 from gameplay import CommandError
 from protocol import integer
+from pickup_rules import PICKUP_POSITIONS
 
 MAX_DISTANCE=2
 TTL=20.0
@@ -73,15 +74,23 @@ class EventIntents:
     def request(self,slot,msg,players,battle_active):
         if slot!=2:raise CommandError('only guest requests shared event')
         if battle_active or self._active():raise CommandError('interaction unavailable')
-        target=self.lookup(msg.get('map_id'),msg.get('event_id'))
-        if not target:raise CommandError('no fresh host event target')
+        m,e=msg.get('map_id'),msg.get('event_id')
         host,guest=players.get(1),players.get(2)
-        if not host or not guest or host['map_id']!=guest['map_id'] or guest['map_id']!=target.map_id:
-            raise CommandError('players must be together')
+        if not host or not guest or not integer(m,1,999999) or not integer(e,1,999999):
+            raise CommandError('event unavailable')
+        remote=host['map_id']!=guest['map_id']
+        if remote:
+            pos=PICKUP_POSITIONS.get((m,e)) if (m,e) in self.allowed else None
+            if pos is None:raise CommandError('players must be together except for reviewed pickups')
+            target=EventTarget(m,e,*pos)
+        else:
+            target=self.lookup(m,e)
+            if not target:raise CommandError('no fresh host event target')
+        if guest['map_id']!=target.map_id:raise CommandError('guest on different map')
         if abs(guest['x']-target.x)+abs(guest['y']-target.y)>MAX_DISTANCE:
             raise CommandError('guest too far from event')
         self.last_id+=1
-        self.pending={'id':self.last_id,'map_id':target.map_id,'event_id':target.event_id,'created':self.clock()}
+        self.pending={'id':self.last_id,'map_id':target.map_id,'event_id':target.event_id,'created':self.clock(),'remote':remote}
         return True
     def resolve(self,slot,msg,players,battle_active):
         if slot!=1:raise CommandError('only host resolves interaction')
@@ -91,14 +100,17 @@ class EventIntents:
         accepted=msg.get('accepted')
         if type(accepted) is not bool:raise CommandError('invalid interaction result')
         if accepted:
-            target=self.lookup(p['map_id'],p['event_id'])
+            if p['remote']:
+                target=EventTarget(p['map_id'],p['event_id'],*PICKUP_POSITIONS[p['map_id'],p['event_id']])
+            else:
+                target=self.lookup(p['map_id'],p['event_id'])
             if battle_active or not target:raise CommandError('event target changed')
             host,guest=players.get(1),players.get(2)
-            if not host or not guest or host['map_id']!=p['map_id'] or guest['map_id']!=p['map_id'] or abs(guest['x']-target.x)+abs(guest['y']-target.y)>MAX_DISTANCE:
+            if not host or not guest or (not p['remote'] and host['map_id']!=p['map_id']) or guest['map_id']!=p['map_id'] or abs(guest['x']-target.x)+abs(guest['y']-target.y)>MAX_DISTANCE:
                 raise CommandError('players moved away')
         self.last_result={'id':p['id'],'accepted':accepted}
         self.pending=None
         return True
     def snapshot(self):
         p=self._active()
-        return {k:v for k,v in p.items() if k!='created'} if p else None
+        return {k:v for k,v in p.items() if k not in ('created','remote')} if p else None

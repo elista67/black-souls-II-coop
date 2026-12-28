@@ -4,6 +4,10 @@
 
 ## Русский
 
+### v0.28-alpha
+- 40 проверенных одноразовых находок на шести картах теперь можно подбирать на разных локациях вне боя. Один игрок подбирает, награду получают оба; повторный подбор не выдаёт предметы снова.
+- В двух настоящих клиентах проверены находка гостя на другой карте, находка хоста, повторный запрос и последующее посещение карты хостом. Проверка подбора на одной карте также прошла; 107 автоматических тестов.
+
 ### v0.27-alpha
 - У гостя при входе и повторном вступлении в бой воспроизводится штатная анимация перехода оригинальной игры. Используются только локальные ресурсы игры; боевую логику не меняли.
 - В реальном движке проверены два перехода карта → бой → карта подряд, а также восстановление обычного состояния гостя. 103 автоматических теста прошли.
@@ -40,6 +44,10 @@
 ---
 
 ## English
+
+### v0.28-alpha
+- The 40 reviewed one-time pickups on six maps now work across separate maps outside battle. Both players get the fixed reward once, whichever player collects it.
+- Two actual game clients verified remote guest pickup, host pickup, rejected duplicate request and later host visit. Same-map pickup regression passed; 107 automated tests.
 
 ### v0.27-alpha
 - The guest now sees the original game's battle-entry animation when joining and rejoining a fight. Only local game resources are used; combat logic is unchanged.

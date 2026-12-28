@@ -8,6 +8,7 @@ module BS2CoopEventInteraction
   TOUCHES=[[51,93],[51,94]]
   PICKUPS={[29,19]=>[[127,101,1],[126,9,1],[126,27,9],[126,28,9],[126,29,1]],[37,55]=>[[128,47,1],[128,26,1],[127,156,1]],[37,56]=>[[126,11,1]],[37,58]=>[[126,26,1]],[37,59]=>[[126,18,1]],[37,60]=>[[126,39,1]],[37,61]=>[[126,49,1]],[37,62]=>[[126,3,3]],[37,63]=>[[126,47,1]],[37,64]=>[[126,26,1]],[37,65]=>[[126,19,1]],[37,66]=>[[126,11,1]],[37,67]=>[[126,40,1]],[37,69]=>[[128,40,1]],[37,70]=>[[126,40,1]],[37,72]=>[[126,11,1]],[37,73]=>[[126,5,1]],[37,74]=>[[126,23,1]],[47,12]=>[[126,11,1]],[47,13]=>[[126,42,1]],[47,14]=>[[126,31,1]],[47,15]=>[[126,13,1]],[47,16]=>[[126,32,1]],[51,61]=>[[126,3,1]],[51,62]=>[[126,32,1]],[51,63]=>[[126,30,1]],[51,64]=>[[126,30,1]],[51,65]=>[[126,9,1]],[52,27]=>[[126,3,1]],[53,22]=>[[126,32,1]],[53,23]=>[[126,9,1]],[53,24]=>[[126,53,1],[126,56,1]],[53,25]=>[[126,5,1]],[53,26]=>[[126,18,5]],[53,27]=>[[126,37,1]],[53,28]=>[[126,11,1]],[53,29]=>[[126,3,1]],[53,57]=>[[126,15,1]],[53,59]=>[[126,46,1]],[53,60]=>[[128,43,1]]}
   QUEST_PAGES={[1,6]=>[[1,[250,101,401,123,0],[[123,['A',0]]]],[1,[250,101,401,123,0],[[123,['B',0]]]]],[101,5]=>[[0,[101,401,401,401,101,401,401,401,101,401,401,401,101,401,401,121,0],[[121,[51,51,0]]]]],[101,9]=>[[0,[101,401,401,101,401,401,401,401,101,401,401,401,121,0],[[121,[174,174,0]]]],[0,[101,401,401,401,101,401,401,401,101,401,401,101,401,401,401,123,0],[[123,['A',0]]]]],[101,15]=>[[0,[101,401,401,401,101,401,401,102,402,101,401,401,0,402,101,401,401,0,404,101,401,401,401,401,221,121,121,121,222,0],[[121,[501,501,1]],[121,[502,502,0]],[121,[174,174,0]]]]]}
+  PICKUP_POSITIONS={[29,19]=>[1,8],[37,55]=>[60,40],[37,56]=>[55,61],[37,58]=>[16,59],[37,59]=>[12,57],[37,60]=>[21,39],[37,61]=>[42,40],[37,62]=>[10,24],[37,63]=>[25,29],[37,64]=>[45,25],[37,65]=>[62,26],[37,66]=>[34,25],[37,67]=>[56,11],[37,69]=>[38,8],[37,70]=>[15,8],[37,72]=>[9,10],[37,73]=>[22,8],[37,74]=>[7,33],[47,12]=>[21,4],[47,13]=>[21,16],[47,14]=>[2,5],[47,15]=>[1,17],[47,16]=>[7,23],[51,61]=>[16,44],[51,62]=>[22,44],[51,63]=>[15,17],[51,64]=>[5,31],[51,65]=>[23,25],[52,27]=>[16,37],[53,22]=>[5,68],[53,23]=>[43,70],[53,24]=>[51,49],[53,25]=>[49,69],[53,26]=>[22,46],[53,27]=>[26,53],[53,28]=>[31,65],[53,29]=>[22,56],[53,57]=>[53,24],[53,59]=>[28,59],[53,60]=>[27,53]}
   ALL_KEYS=(RULES.keys+DIALOGUES+TOUCHES+PICKUPS.keys+QUEST_PAGES.keys).uniq
   @pending=nil;@last_intent=nil;@counter=0
   @wait_battle_until=nil;@story_until=nil;@request_baseline=0
@@ -80,6 +81,52 @@ module BS2CoopEventInteraction
       bag[kind][item]=[bag[kind][item].to_i+n,999999].min
     end
     BS2CoopGuestInventory.valid?(bag)
+  end
+  # Validate the original static event without transferring the host or
+  # executing a remote interpreter. Only reviewed unconditional pickup pages.
+  def self.pickup_definition(map,id)
+    pos=PICKUP_POSITIONS[[map,id]]
+    return nil unless pos
+    source=load_data(sprintf('Data/Map%03d.rvdata2',map))
+    event=source.events[id]
+    return nil unless event && [event.x,event.y]==pos && event.pages.length==2
+    page,spent=event.pages
+    c=page.condition;d=spent.condition
+    return nil if [c.switch1_valid,c.switch2_valid,c.variable_valid,c.self_switch_valid,c.item_valid,c.actor_valid].any?
+    return nil if [d.switch1_valid,d.switch2_valid,d.variable_valid,d.item_valid,d.actor_valid].any?
+    return nil unless d.self_switch_valid && d.self_switch_ch=='A' && spent.list.map{|cmd|cmd.code}==[0]
+    return nil unless page.trigger==0 && page.move_type==3 && page.move_route.list.map{|cmd|cmd.code}==[15,17,15,18,15,19,15,16,0]
+    pickup_list?(page.list,map,id) ? event : nil
+  rescue StandardError=>e
+    log('REMOTE_PICKUP_DEFINITION_ERROR',map,id,e.class,e.message)
+    nil
+  end
+  def self.remote_pickup_ready(map,id)
+    return nil unless safe_map? && $game_map.map_id!=map && !$game_self_switches[[map,id,'A']] && pickup_ready?(map,id)
+    pickup_definition(map,id)
+  end
+  def self.grant_remote_pickup(map,id)
+    event=remote_pickup_ready(map,id)
+    return false unless event && peer_near?(map,event)
+    # The host owns both bags and the world flag. Commit them in the same
+    # engine tick and restore both bags if an original gain raises.
+    inventory=BS2CoopGuestInventory
+    old_host=inventory.party_bag;old_guest=inventory.export
+    key=[map,id,'A']
+    begin
+      PICKUPS[[map,id]].each do |code,item_id,count|
+        $game_party.gain_item(pickup_item(code,item_id),count,false)
+        raise 'guest pickup gain failed' unless share_pickup_reward(map,id,code,item_id,count)
+      end
+      $game_self_switches[key]=true
+      log('REMOTE_PICKUP_GRANTED',map,id)
+      true
+    rescue StandardError=>e
+      inventory.apply_party(old_host);inventory.import_checkpoint(old_guest)
+      $game_self_switches[key]=false
+      log('REMOTE_PICKUP_ROLLBACK',map,id,e.class,e.message)
+      false
+    end
   end
   def self.host_pickup?(list,map,id)
     data=defined?(BS2Progress) ? BS2Progress.read_state : nil
@@ -190,6 +237,12 @@ module BS2CoopEventInteraction
     data=state
     return unless data && data[:role]==2
     t=event_id ? data[:targets].find{|v|v[0]==$game_map.map_id && v[1]==event_id} : data[:target]
+    if !t && event_id && PICKUP_POSITIONS.has_key?([$game_map.map_id,event_id])
+      event=$game_map.events[event_id]
+      if event_kind(event,$game_map.map_id,event_id)==:pickup
+        t=[$game_map.map_id,event_id,event.x,event.y]
+      end
+    end
     return unless t && t[0]==$game_map.map_id && ALL_KEYS.include?([t[0],t[1]])
     return unless ($game_player.x-t[2]).abs+($game_player.y-t[3]).abs<=2
     kind=RULES.has_key?([t[0],t[1]]) ? :battle : :story
@@ -238,6 +291,10 @@ module BS2CoopEventInteraction
           end
         elsif ok && kind=='resolve' && meta && meta[1]
           map,id,etype=meta[2],meta[3],meta[4]
+          if etype==:remote_pickup
+            log('HOST_EVENT_ABORTED remote pickup revalidation',meta[0]) unless grant_remote_pickup(map,id)
+            return
+          end
           event=event_ready(map,id)
           guest_ok=etype!=:battle || (defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id)
           if event && event_kind(event,map,id)==etype && peer_near?(map,event) && guest_ok
@@ -268,6 +325,10 @@ module BS2CoopEventInteraction
         map,id=p[1],p[2]
         e=event_ready(map,id)
         etype=event_kind(e,map,id) if e
+        if !e && $game_map.map_id!=map
+          e=remote_pickup_ready(map,id)
+          etype=:remote_pickup if e
+        end
         accepted=!!(e && etype && peer_near?(map,e))
         if accepted && etype==:battle
           if defined?(BS2CoopGuestSlot)

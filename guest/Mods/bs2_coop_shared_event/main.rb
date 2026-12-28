@@ -46,7 +46,8 @@ module BS2Progress
       !$game_map.interpreter.running? && !$game_message.busy? && !$game_player.transfer?
   end
   def self.rule_applies?(parts)
-    parts[0]==:switch || parts[0]==:variable || parts[0]==$game_map.map_id
+    parts[0]==:switch || parts[0]==:variable || parts[0]==$game_map.map_id ||
+      (parts[2]=='A' && defined?(BS2CoopEventInteraction) && BS2CoopEventInteraction::PICKUPS.has_key?(parts[0,2]))
   end
   def self.valid_value?(parts,value)
     parts[0]==:variable ? (value.is_a?(Integer) && (-1000000000..1000000000).include?(value)) : (value==true || value==false)
