@@ -560,6 +560,39 @@ module BS2CoopHostDeath
   def self.busy?;!!@pending;end
   def self.running?;@pending && @pending[:running];end
   def self.log(*v);BS2CoopHostAttack.log(*v);end
+  # A reviewed native map encounter already has common event 11 in its
+  # defeat branch. Isolate the clone, never execute a second host death.
+  def self.native_defeat_eligible?
+    return false if @pending || !BS2CoopGuestSlot.battle_active? || !BS2CoopGuestSlot.participating? || BS2CoopGuestSlot.host_left?
+    guest_id=BS2CoopGuestSlot.guest_id;guest=$game_actors[guest_id]
+    locals=$game_party.battle_members.reject{|a|a.id==guest_id}
+    return false unless guest && guest.dead? && !locals.empty? && locals.all?{|a|a.dead?}
+    i=$game_map.interpreter;event=i && i.instance_variable_get(:@event_id)
+    return false unless i && i.running? && event.is_a?(Integer) && event>0 && $game_troop.troop
+    BS2CoopSolo.original_event?($game_map.map_id,event,$game_troop.troop.id)
+  rescue StandardError=>e;log('HOST_NATIVE_DEFEAT_ELIGIBILITY_ERROR',e.class,e.message);false;end
+  def self.capture_native_defeat
+    return false unless native_defeat_eligible?
+    guest_id=BS2CoopGuestSlot.guest_id
+    locals=$game_party.battle_members.reject{|a|a.id==guest_id}
+    @pending={:guest=>guest_id,:host=>locals.first.id,:running=>false,:native_both=>true}
+    log('HOST_NATIVE_GROUP_DEFEAT_CAPTURED',locals.first.id,guest_id)
+    true
+  end
+  def self.isolate_after_native_end(result)
+    p=@pending
+    return unless p && p[:native_both] && !p[:running] && result==2
+    actor=$game_party.leader
+    raise 'native group defeat host identity unavailable' unless actor && actor.id==p[:host]
+    p[:host_char]=BS2CoopGuestCharacter.capture(actor,actor.id);p[:gold]=$game_party.gold
+    p[:guest_char]=BS2CoopGuestCharacter.export;p[:guest_bag]=BS2CoopGuestInventory.export
+    raise 'native group defeat guest state unavailable' unless p[:guest_char] && p[:guest_bag] && [0,1].include?(p[:guest_char][:hp])
+    p[:map]=$game_map.map_id;p[:running]=true
+    $game_party.remove_actor(p[:guest])
+    log('HOST_NATIVE_GROUP_DEFEAT_GUEST_ISOLATED',p[:guest],p[:guest_char][:hp],p[:guest_bag][:gold])
+  rescue StandardError=>e
+    recover(e)
+  end
   def self.capture_before_end(result)
     return unless result==0 && !@pending && BS2CoopGuestSlot.battle_active? && BS2CoopGuestSlot.participating? && !BS2CoopGuestSlot.host_left?
     guest_id=BS2CoopGuestSlot.guest_id;guest=$game_actors[guest_id]
@@ -570,7 +603,7 @@ module BS2CoopHostDeath
   end
   def self.try_start
     p=@pending
-    return unless p && !p[:running] && !$game_party.in_battle && BS2Progress.safe_map?
+    return unless p && !p[:native_both] && !p[:running] && !$game_party.in_battle && BS2Progress.safe_map?
     common=$data_common_events[11]
     actor=$game_party.leader
     raise 'native death unavailable' unless common && common.list && actor && actor.id==p[:host]
@@ -602,8 +635,12 @@ module BS2CoopHostDeath
     raise 'guest state changed in host death' unless BS2CoopGuestCharacter.export==p[:guest_char] && BS2CoopGuestInventory.export==p[:guest_bag]
     # The shared world already completed the fight. Local death must not
     # revert its shared victory or other reviewed shared event flags.
-    p[:flags].each{|parts,value|BS2Progress.set_local(parts,value) if BS2Progress.valid_value?(parts,value) && BS2Progress.local_value(parts)!=value}
-    log('HOST_NATIVE_DEATH_SEQUENCE_DONE',p[:map],$game_map.map_id,actor.hp,$game_party.gold)
+    if p[:native_both]
+      log('HOST_NATIVE_GROUP_DEFEAT_GUEST_RESTORED',p[:guest],p[:guest_char][:hp],p[:guest_bag][:gold])
+    else
+      p[:flags].each{|parts,value|BS2Progress.set_local(parts,value) if BS2Progress.valid_value?(parts,value) && BS2Progress.local_value(parts)!=value}
+      log('HOST_NATIVE_DEATH_SEQUENCE_DONE',p[:map],$game_map.map_id,actor.hp,$game_party.gold)
+    end
     @pending=nil
   rescue StandardError=>e
     recover(e)
@@ -611,7 +648,16 @@ module BS2CoopHostDeath
   def self.recover(error)
     p=@pending
     return false unless p
-    if p[:before]
+    if p[:native_both]
+      # Do not roll back an original host defeat interpreter; only restore
+      # the guest state and membership from the post-battle snapshot.
+      if p[:guest_bag] && p[:guest_char]
+        BS2CoopGuestInventory.import_checkpoint(p[:guest_bag])
+        a=$game_actors[p[:guest]]
+        BS2CoopGuestInventory.with_bag{BS2CoopGuestCharacter.apply(a,p[:guest_char])} if a
+        $game_party.add_actor(p[:guest]) if a && !$game_party.all_members.any?{|x|x.id==p[:guest]}
+      end
+    elsif p[:before]
       DataManager.extract_save_contents(Marshal.load(p[:before]))
       $game_message=Game_Message.new;$game_temp=Game_Temp.new
       BS2CoopGuestInventory.import_checkpoint(p[:guest_bag]) if p[:guest_bag]
@@ -627,10 +673,17 @@ module BS2CoopHostDeath
 end
 if defined?(BattleManager)
   class << BattleManager
+    alias_method :bs2_host_death_orig_process_defeat,:process_defeat
+    def process_defeat(*args,&block)
+      BS2CoopHostDeath.capture_native_defeat
+      bs2_host_death_orig_process_defeat(*args,&block)
+    end
     alias_method :bs2_host_death_orig_end,:battle_end
     def battle_end(result,*args,&block)
       BS2CoopHostDeath.capture_before_end(result)
-      bs2_host_death_orig_end(result,*args,&block)
+      r=bs2_host_death_orig_end(result,*args,&block)
+      BS2CoopHostDeath.isolate_after_native_end(result)
+      r
     end
   end
 end

@@ -197,14 +197,47 @@ module BS2CoopSolo
   # to 1 HP. Force a final observation stats row while both still belong
   # to the authoritative native battle. No game state is simulated.
   def self.host_shared_observation_begin
-    @shared_seen_dead=false
+    @shared_seen_dead=false;@shared_defeat_proof=nil
   end
   def self.host_shared_observed_stats
     return unless defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.participating?
     id=BS2CoopGuestSlot.guest_id;guest=id && $game_actors[id]
     @shared_seen_dead=true if guest && guest.hp==0 && guest.dead?
   end
+  # The original process_defeat auto-restores all dead actors to 1 HP
+  # before battle_end(2). Capture the real shared all-dead roster before
+  # that native cleanup, not from stale end HP or a guest assertion.
+  def self.host_shared_pre_defeat
+    @shared_defeat_proof=nil
+    return nil unless defined?(BS2CoopHostAttack) && defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.battle_active? && BS2CoopGuestSlot.participating? && !BS2CoopGuestSlot.host_left?
+    return nil unless defined?(BS2CoopHostDeath) && BS2CoopHostDeath.respond_to?(:native_defeat_eligible?) && BS2CoopHostDeath.native_defeat_eligible?
+    return nil unless BS2CoopHostAttack.instance_variable_get(:@active) && !BS2CoopHostAttack.instance_variable_get(:@disabled)
+    id=BS2CoopGuestSlot.guest_id;guest=id && $game_actors[id];actors=$game_party.battle_members
+    return nil unless guest && actors.include?(guest) && actors.size>=2 && actors.all?{|a|a.hp==0 && a.dead?}
+    before=BS2CoopHostAttack.instance_variable_get(:@seq)
+    BS2CoopHostAttack.observe_stats
+    stats_seq=BS2CoopHostAttack.instance_variable_get(:@seq)
+    return nil unless before.is_a?(Integer) && stats_seq==before+1 && !BS2CoopHostAttack.instance_variable_get(:@disabled)
+    BS2CoopHostAttack.observe(:defeat_proof,['defeat_proof',id])
+    proof_seq=BS2CoopHostAttack.instance_variable_get(:@seq)
+    return nil unless proof_seq==stats_seq+1 && !BS2CoopHostAttack.instance_variable_get(:@disabled)
+    @shared_defeat_proof={:guest=>id,:dead=>true,:proof_seq=>proof_seq}
+    log('SHARED_HOST_DEFEAT_PROOF',proof_seq,id,actors.map{|a|a.id}.join(','))
+    @shared_defeat_proof
+  rescue StandardError=>e;log('SHARED_HOST_DEFEAT_PROOF_ERROR',e.class,e.message);nil;end
+  def self.host_shared_clear_defeat_proof
+    @shared_defeat_proof=nil
+  end
+  def self.host_shared_defeat_end
+    p=@shared_defeat_proof
+    return nil unless p && BS2CoopGuestSlot.battle_active? && BS2CoopGuestSlot.participating? && !BS2CoopGuestSlot.host_left? && BS2CoopGuestSlot.guest_id==p[:guest]
+    return nil unless BS2CoopHostAttack.instance_variable_get(:@active) && !BS2CoopHostAttack.instance_variable_get(:@disabled)
+    seq=BS2CoopHostAttack.instance_variable_get(:@seq);guest=$game_actors[p[:guest]]
+    return nil unless seq.is_a?(Integer) && seq>=p[:proof_seq] && guest && [0,1].include?(guest.hp)
+    p.merge(:battle_seq=>seq+1)
+  rescue StandardError=>e;log('SHARED_HOST_DEFEAT_END_ERROR',e.class,e.message);nil;end
   def self.host_shared_pre_end(result)
+    return host_shared_defeat_end if result==2
     return nil unless result==0 && defined?(BS2CoopHostAttack) && defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.battle_active? && BS2CoopGuestSlot.participating? && !BS2CoopGuestSlot.host_left?
     return nil unless BS2CoopHostAttack.instance_variable_get(:@active) && !BS2CoopHostAttack.instance_variable_get(:@disabled)
     id=BS2CoopGuestSlot.guest_id;guest=id && $game_actors[id]
@@ -258,6 +291,9 @@ module BS2CoopSolo
     # Native victory dialogue/interpreter can legitimately be long.
     # Do not expire proof merely because the player reads it slowly.
     return unless s[:phase]=='idle' && BS2Progress.safe_map? && !BS2CoopGuestSlot.battle_active?
+    # The host's original loss event owns local recovery. Do not reserve
+    # guest state until the host adapter has restored the isolated clone.
+    return if defined?(BS2CoopHostDeath) && BS2CoopHostDeath.busy?
     return unless observation && observation[0]==p[:battle_seq] && observation[1]=='ended'
     if p[:req]
       return unless rejected?(p[:req]) && (!p[:sent_at] || Time.now-p[:sent_at]>2)
@@ -312,15 +348,24 @@ module BS2CoopSolo
   def self.shared_guest_preview_end(snap,seen_dead,preview_seq)
     return if @local || !snap || !defined?(BS2CoopNativePreview)
     obs=BS2CoopNativePreview.read_file('battle-observation.tsv','BS2OBS1')
-    if obs && obs[0].length==8 && obs[0][4]=='ended' && obs[0][6]=='0' && obs[0][5].to_i==snap[:troop] && !obs[1].include?("H\t1")
+    if obs && obs[0].length==8 && obs[0][4]=='ended' && ['0','2'].include?(obs[0][6]) && obs[0][5].to_i==snap[:troop] && !obs[1].include?("H\t1")
       row=obs[1].find{|v|v.start_with?("P\t")}.to_s.split("\t")
       if row.length==5 && row[4]=~/\A[0-9]{1,6}\z/ && row[4].to_i>0 && $game_party.all_members.any?{|a|a.id==row[4].to_i}
         id=row[4].to_i
         actor=$game_actors[id]
         last=BS2CoopNativePreview.read_file('battle-stats.tsv','BS2STATS1')
         dead_in_final=last && last[0][3]==obs[0][3] && last[1].any?{|line|v=line.split("\t");v.length==9 && v[0]=='A' && v[1].to_i==id && v[3]=='0'}
-        # Do not freeze a healthy guest merely because the host is dead.
-        shared_guest_begin(obs[0][3].to_i) if seen_dead || (actor && actor.hp==0) || dead_in_final
+        if obs[0][6]=='2'
+          # Only the native all-dead proof from process_defeat can reserve a
+          # result2 guest. Final stats may already contain native 1 HP.
+          proof=obs[1].find{|v|v.start_with?("D\t")}.to_s.split("\t")
+          if proof.length==3 && proof[1]=~/\A[0-9]{1,16}\z/ && proof[2]=~/\A[0-9]{1,6}\z/ && proof[1].to_i>0 && proof[1].to_i<obs[0][3].to_i && proof[2].to_i==id
+            shared_guest_begin(obs[0][3].to_i)
+          end
+        else
+          # Do not freeze a healthy guest merely because the host is dead.
+          shared_guest_begin(obs[0][3].to_i) if seen_dead || (actor && actor.hp==0) || dead_in_final
+        end
       end
     elsif !obs && snap[:participation]
       # Connection ended during a preview. Do not return a possibly dead
@@ -726,6 +771,17 @@ if defined?(Scene_CoopGuestPreview)
     def terminate(*args,&block)
       BS2CoopSolo.shared_guest_preview_end(@snapshot,@bs2_shared_seen_dead,@seq) if @swapped
       bs2_shared_death_orig_preview_terminate(*args,&block)
+    end
+  end
+end
+if defined?(BattleManager) && BattleManager.respond_to?(:process_defeat)
+  class << BattleManager
+    alias_method :bs2_shared_defeat_orig_process_defeat,:process_defeat
+    def process_defeat(*args,&block)
+      BS2CoopSolo.host_shared_pre_defeat
+      bs2_shared_defeat_orig_process_defeat(*args,&block)
+    ensure
+      BS2CoopSolo.host_shared_clear_defeat_proof
     end
   end
 end

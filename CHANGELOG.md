@@ -4,6 +4,10 @@
 
 ## Русский
 
+### v0.35-alpha
+- При поражении обоих игроков в проверенном оригинальном боевом событии каждый независимо возрождается у своего костра и теряет собственные души. Хост выполняет родную ветку поражения ровно один раз, а гость отдельно проходит тот же сценарий без лечения его персонажа копией хоста.
+- Проверено настоящее событие карты 51, включая отдельный инвентарь, отсутствие награды за поражение и безопасный откат гостя при отмене до подтверждения. Поддержка непроверенных особых сценариев гибели не расширена. 160 автоматических тестов.
+
 ### v0.34-alpha
 - Погибший игрок остаётся в совместной битве наблюдателем, а живой продолжает сражение. Исправлено зависание ATB на ходе погибшего, обновление целей и отображение доступных навыков. Оригинальный Raise работает в обе стороны; после воскрешения игрок снова может атаковать.
 - Если напарник победил без воскрешения, погибший возрождается у собственного костра с потерей душ. Состояние живого игрока и его награда сохраняются. Гостевое возрождение подтверждается обоими клиентами с проверкой штатного пополнения предметов и откатом при отмене. Успешный Raise не вызывает повторную смерть.
@@ -74,6 +78,10 @@
 ---
 
 ## English
+
+### v0.35-alpha
+- When both players lose a reviewed native encounter, each respawns at their own bonfire and loses their own souls. The host executes the original defeat branch exactly once; the guest runs a separate native recovery with its own inventory and character isolated.
+- Verified in the real map 51 encounter, including separate inventories, no victory reward and guest rollback on pre-commit cancellation. Unreviewed custom death scripts are not expanded. 160 automated tests passed.
 
 ### v0.34-alpha
 - A defeated participant remains in the shared battle as a spectator while their partner continues. Fixed ATB waiting on a dead actor, dynamic target offers and the guest skill list. Native Raise works both directions and the revived player can attack again.

@@ -12,7 +12,7 @@ from story_progress_rules import STORY_RULES
 from process_guard import guard_game
 from protocol import MAX_FRAME
 from server import Session
-BUILD_TAG=b'BS2-coop-v0.34-alpha'
+BUILD_TAG=b'BS2-coop-v0.35-alpha'
 EXPECTED_ORIGINAL='7300a583afbf5227b634575de83abfb4c11d6e0105c6581755a4ea919c9d633b'
 EXPECTED_PATCHED='cd567d0adf19f2bc90f69ee322ab9ed4a6b6e96dd323b215e7e0fcd8432d2182'
 PRIVATE_NETS=tuple(ipaddress.ip_network(v) for v in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','100.64.0.0/10','fc00::/7'))

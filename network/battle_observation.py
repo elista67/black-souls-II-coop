@@ -16,6 +16,8 @@ class BattleObservation:
         self.result=-1
         self.actions=deque(maxlen=MAX_HISTORY)
         self.stats=None
+        self.stats_seq=0
+        self.defeat_proof=None
         self.actor_death_seq={}
         self.location=None
         self.guest_actor=0
@@ -48,11 +50,14 @@ class BattleObservation:
             self.result=-1
             self.actions.clear()
             self.stats=None
+            self.stats_seq=0
+            self.defeat_proof=None
             self.actor_death_seq.clear()
         elif event=='join':
             actor=msg.get('guest_actor')
             if self.state!='active' or self.location is None or self.guest_actor or not integer(actor,1,999999):raise CommandError('invalid guest battle join')
             self.guest_actor=actor
+            self.defeat_proof=None
         elif event=='audio':
             name,volume,pitch=msg.get('name'),msg.get('volume'),msg.get('pitch')
             if self.state!='active' or not isinstance(name,str) or len(name.encode('utf-8'))>40 or (name and not name.isprintable()) or any(x in name for x in ('/',chr(92),':','..',chr(34))) or not integer(volume,0,100) or not integer(pitch,50,150):
@@ -61,34 +66,59 @@ class BattleObservation:
         elif event=='host_join':
             if self.state!='active' or self.location is None or not self.guest_actor or not self.host_left:raise CommandError('invalid host join')
             self.host_left=False
+            self.defeat_proof=None
         elif event=='host_leave':
             if self.state!='active' or self.location is None or not self.guest_actor or self.host_left:raise CommandError('invalid host escape')
             self.host_left=True
+            self.defeat_proof=None
         elif event in ('leave','escape_failed'):
             actor=msg.get('guest_actor')
             if self.state!='active' or self.location is None or not integer(actor,1,999999) or self.guest_actor!=actor:raise CommandError('guest is not participating')
             self.escape_result=[seq,actor,event=='leave']
             if event=='leave':self.guest_actor=0
+            self.defeat_proof=None
         elif event=='action':
             if self.state!='active' or msg.get('side') not in ('actor','enemy'):
                 raise CommandError('invalid observed action')
             if not integer(msg.get('subject'),0,999999) or not integer(msg.get('item'),1,999999):
                 raise CommandError('invalid observed actor or item')
             self.actions.append({'seq':seq,'side':msg['side'],'subject':msg['subject'],'item':msg['item']})
+            self.defeat_proof=None
         elif event=='stats':
             if self.state!='active':raise CommandError('battle stats outside active observation')
             self.stats=validate_stats(msg.get('stats'))
+            self.stats_seq=seq
             actor_ids={row[0] for row in self.stats['actors']}
             if self.guest_actor:actor_ids.add(self.guest_actor)
             # Bound remembered IDs to the current native roster plus guest.
             self.actor_death_seq={actor:death for actor,death in self.actor_death_seq.items() if actor in actor_ids}
             for row in self.stats['actors']:
                 if row[2]==0:self.actor_death_seq[row[0]]=seq
+            if self.defeat_proof:
+                rows=self.stats['actors']
+                # Native process_defeat may auto-revive all actors to 1 HP
+                # after proof; any other roster/life change invalidates it.
+                if (set(row[0] for row in rows)!=self.defeat_proof['actors'] or
+                        len(rows)!=len(self.defeat_proof['actors']) or any(row[2]>1 for row in rows)):
+                    self.defeat_proof=None
+        elif event=='defeat_proof':
+            actor=msg.get('guest_actor')
+            rows=(self.stats or {}).get('actors',[])
+            ids={row[0] for row in rows}
+            if (self.state!='active' or self.location is None or self.host_left or self.defeat_proof is not None or
+                    not integer(actor,1,999999) or actor!=self.guest_actor or self.stats_seq!=seq-1 or
+                    len(rows)<2 or len(ids)!=len(rows) or actor not in ids or any(row[2]!=0 for row in rows)):
+                raise CommandError('shared defeat proof requires fresh all-dead shared native roster')
+            self.defeat_proof={'seq':seq,'guest_actor':actor,'actors':ids,'end_seq':None}
         elif event=='end':
             if self.state!='active' or not integer(msg.get('result'),0,2):
                 raise CommandError('invalid observed battle result')
             self.state='ended'
             self.result=msg['result']
+            if self.defeat_proof:
+                if self.result==2 and self.guest_actor==self.defeat_proof['guest_actor'] and not self.host_left:
+                    self.defeat_proof['end_seq']=seq
+                else:self.defeat_proof=None
         else:
             raise CommandError('unknown observed battle event')
         self.seq=seq
@@ -105,6 +135,7 @@ class BattleObservation:
         if self.escape_result is not None:value['escape_result']=list(self.escape_result)
         if self.host_left:value['host_left']=True
         if self.bgm is not None:value['bgm']=list(self.bgm)
+        if self.defeat_proof:value['defeat_proof']=[self.defeat_proof['seq'],self.defeat_proof['guest_actor']]
         return value
 
 def encode_observation(snapshot,status,player_id):
@@ -124,6 +155,13 @@ def encode_observation(snapshot,status,player_id):
         if not isinstance(loc,list) or len(loc)!=3 or not integer(loc[0],1,999999) or any(not integer(v,0,99999) for v in loc[1:]) or not integer(actor,0,999999):raise ValueError('bad battle participation')
         rows.append('P\t'+'\t'.join(map(str,loc+[actor])))
     if obs.get('host_left') is True:rows.append('H\t1')
+    proof=obs.get('defeat_proof')
+    if proof is not None:
+        if (not isinstance(proof,list) or len(proof)!=2 or not integer(proof[0],1,obs['seq']) or
+                not integer(proof[1],1,999999) or proof[1]!=obs.get('guest_actor') or obs.get('host_left') or
+                (obs['state']!='active' and not (obs['state']=='ended' and obs['result']==2 and proof[0]<obs['seq']))):
+            raise ValueError('bad shared defeat proof')
+        rows.append(f'D\t{proof[0]}\t{proof[1]}')
     cue=obs.get('bgm')
     if cue is not None:
         name,volume,pitch=cue

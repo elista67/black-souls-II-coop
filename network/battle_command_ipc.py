@@ -45,7 +45,7 @@ def parse_battle_command(kind,args):
             if len(args)==8 and args[1]=='start' and args[7] in ('0','1'):
                 return {'seq':number(args[0]),'event':'start','troop':number(args[2]),'location':[number(v) for v in args[3:6]],'guest_actor':number(args[6]),'host_left':args[7]=='1'}
             if len(args)==2 and args[1] in ('host_leave','host_join'):return {'seq':number(args[0]),'event':args[1]}
-            if len(args)==3 and args[1] in ('join','leave','escape_failed'):
+            if len(args)==3 and args[1] in ('join','leave','escape_failed','defeat_proof'):
                 return {'seq':number(args[0]),'event':args[1],'guest_actor':number(args[2])}
             if len(args)==5 and args[1]=='audio':
                 return {'seq':number(args[0]),'event':'audio','name':bytes.fromhex(args[2]).decode('utf-8'),'volume':number(args[3]),'pitch':number(args[4])}

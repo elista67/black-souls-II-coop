@@ -88,14 +88,21 @@ class SoloBattle:
             raise CommandError('explicit native pre-end life proof required')
         observed=session.observed_battle
         seq,actor=msg.get('battle_seq'),msg.get('guest_actor')
-        if (observed.state!='ended' or observed.result!=0 or observed.host_left or
+        defeat=dead and observed.result==2
+        if (observed.state!='ended' or not (observed.result==0 or defeat) or observed.host_left or
                 not integer(seq,observed.seq,observed.seq) or seq<=self.last_death_battle_seq or
                 not integer(actor,1,999999) or actor!=observed.guest_actor):
-            raise CommandError('shared death must reference current unconsumed shared victory')
+            raise CommandError('shared death must reference current unconsumed shared battle end')
         rows=(observed.stats or {}).get('actors',[])
         guest_rows=[row for row in rows if row[0]==actor]
         host_rows=[row for row in rows if row[0]!=actor]
-        if len(guest_rows)!=1 or (guest_rows[0][2]==0) is not dead or not host_rows or (dead and not any(row[2]>0 for row in host_rows)):
+        if defeat:
+            proof=observed.defeat_proof
+            if (not proof or proof['guest_actor']!=actor or proof['end_seq']!=seq or proof['seq']>=seq or
+                    len(guest_rows)!=1 or not host_rows or any(row[2] not in (0,1) for row in rows) or
+                    {row[0] for row in rows}!=proof['actors']):
+                raise CommandError('shared loss requires validated native pre-defeat proof')
+        elif len(guest_rows)!=1 or (guest_rows[0][2]==0) is not dead or not host_rows or (dead and not any(row[2]>0 for row in host_rows)):
             raise CommandError('no matching native guest life proof and shared host roster at battle end')
         br,cr=msg.get('bag_revision'),msg.get('character_revision')
         if (session.guest_bag.bag is None or session.guest_character.value is None or
