@@ -6,4 +6,8 @@ PICKUP_STORY_RULES={**LEGACY_STORY_RULES,**{f'ss.{m}.{e}.A':'bool' for m,e in PI
 QUEST_RULES={'s.27':'bool','s.51':'bool','s.174':'bool','ss.1.6.A':'bool','ss.1.6.B':'bool','ss.101.9.A':'bool','v.11':'int'}
 PRE_NPC_STORY_RULES={**PICKUP_STORY_RULES,**QUEST_RULES}
 STAGED_QUEST_RULES={'s.108':'bool','s.109':'bool'}
-STORY_RULES={**PRE_NPC_STORY_RULES,**STAGED_QUEST_RULES}
+PRE_MAP101_STORY_RULES={**PRE_NPC_STORY_RULES,**STAGED_QUEST_RULES}
+# Host narrative transition: pending gate and committed route. Personal
+# encounter counters and equipment-dependent branches remain unsynchronized.
+MAP101_STORY_RULES={'s.501':'bool','s.502':'bool'}
+STORY_RULES={**PRE_MAP101_STORY_RULES,**MAP101_STORY_RULES}

@@ -4,6 +4,10 @@
 
 ## Русский
 
+### v0.37-alpha
+- Проверена сюжетная сцена на карте 101 (событие 15): оба варианта штатного выбора синхронизируют два сюжетных флага и открывают следующий этап обоим игрокам. Личные переменные, предметы и координаты не меняются; старые контрольные точки поддерживаются.
+- Обе ветки проверены в двух запущенных копиях игры. 170 автоматических тестов. Остальной сюжет ещё проверяется.
+
 ### v0.36-alpha
 - Синхронизированы два этапа сюжетной цепочки на карте 51: событие 95 и продолжение через 96 или 97. Оба игрока видят штатное окно выбора; решение принимает хост, затем NPC и сюжетные флаги обновляются у обоих. Раздельные инвентари сохраняются; непроверенные поздние страницы остаются только у хоста.
 - Исправлена потеря подтверждений у двух одинаковых последовательных окон выбора при быстром нажатии. Решения передаются по порядку и привязаны к своему окну; гость не может подтвердить выбор отдельно. Старые кооп-сохранения совместимы.
@@ -83,6 +87,10 @@
 ---
 
 ## English
+
+### v0.37-alpha
+- Reviewed map 101 event 15: both original choice branches synchronize two story flags and unlock the next stage for both players. Personal variables, inventories and positions remain separate; old checkpoints are supported.
+- Both choices were verified in two running game clients. 170 automated tests. Broader story coverage remains in progress.
 
 ### v0.36-alpha
 - Two stages of a map 51 story chain are synchronized: event 95 followed by 96 or 97. Both players see the original choice window; the host decides, then both receive the NPC stage and story flags. Separate inventories are preserved; later unreviewed pages remain host-only.

@@ -157,6 +157,24 @@ module BS2CoopEventInteraction
     flags=list.select{|c|[121,123].include?(c.code)}.map{|c|[c.code,c.parameters]}
     pages.any?{|t,expected,expected_flags|t==trigger && codes==expected && flags==expected_flags}
   end
+  # Map 101's two native choice branches converge on the same narrative
+  # transition. Do not execute a modified page, choice structure or stale gate.
+  def self.map101_transition_page?(e,map,id,list,trigger)
+    return false unless map==101 && id==15 && quest_page?(list,map,id,trigger)
+    c=e.instance_variable_get(:@page).condition
+    return false unless c.switch1_valid && c.switch1_id==501 &&
+      ![c.switch2_valid,c.variable_valid,c.self_switch_valid,c.item_valid,c.actor_valid].any?
+    return false unless $game_switches[501] && !$game_switches[502] && $game_variables[11]>=10
+    return false unless list.map{|cmd|cmd.indent}==([0]*9+[1]*4+[0]+[1]*4+[0]*12)
+    choice=list[7].parameters
+    return false unless choice.length==2 && choice[0].is_a?(Array) && choice[0].length==2 && choice[1]==2
+    return false unless list[8].parameters.length==2 && list[8].parameters[0]==0 &&
+      list[13].parameters.length==2 && list[13].parameters[0]==1
+    return false unless [12,17,18,24,28,29].all?{|i|list[i].parameters.empty?}
+    true
+  rescue StandardError
+    false
+  end
   # Staged quest pages are intentionally stricter than the legacy allowlist:
   # matching codes alone would admit changed route targets or script commands.
   def self.staged_quest_page?(e,map,id,list,trigger)
@@ -212,6 +230,8 @@ module BS2CoopEventInteraction
     end
     if STAGED_QUEST_PAGES.has_key?([map,id])
       return :quest if staged_quest_page?(e,map,id,list,trigger)
+    elsif map==101 && id==15
+      return :quest if map101_transition_page?(e,map,id,list,trigger)
     else
       return :quest if quest_page?(list,map,id,trigger)
     end
