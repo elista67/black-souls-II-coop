@@ -26,7 +26,7 @@ module BS2CoopInputView
     choices=[];counts={}
     lines.each do |line|
       fields=line.split("\t")
-      next unless [4,5].include?(fields.length) && fields[0]=='O' && ['skill','item'].include?(fields[1]) && fields[2]=~/\A[0-9]{1,6}\z/
+      next unless [4,5].include?(fields.length) && fields[0]=='O' && ['skill','item','escape'].include?(fields[1]) && fields[2]=~/\A[0-9]{1,6}\z/
       if fields.length==5
         next unless fields[1]=='item' && fields[4]=~/\A[0-9]{1,6}\z/ && fields[4].to_i>0
         counts[fields[2].to_i]=fields[4].to_i

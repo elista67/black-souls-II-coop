@@ -16,6 +16,11 @@ class BattleObservation:
         self.result=-1
         self.actions=deque(maxlen=MAX_HISTORY)
         self.stats=None
+        self.location=None
+        self.guest_actor=0
+        self.escape_result=None
+        self.host_left=False
+        self.bgm=None
 
     def apply(self,msg):
         seq=msg.get('seq')
@@ -25,11 +30,43 @@ class BattleObservation:
         if event=='start':
             if self.state=='active' or not integer(msg.get('troop'),1,999999):
                 raise CommandError('invalid observed battle start')
+            location=msg.get('location')
+            actor=msg.get('guest_actor',0)
+            if location is not None and (not isinstance(location,list) or len(location)!=3 or not integer(location[0],1,999999) or any(not integer(v,0,99999) for v in location[1:]) or not integer(actor,0,999999)):
+                raise CommandError('invalid battle location or guest')
+            if location is None and actor!=0:raise CommandError('guest requires battle location')
+            absent=msg.get('host_left',False)
+            if type(absent) is not bool or absent and (location is None or actor==0):raise CommandError('invalid initial host participation')
+            self.location=list(location) if location is not None else None
+            self.guest_actor=actor
+            self.escape_result=None
+            self.host_left=absent
+            self.bgm=None
             self.state='active'
             self.troop=msg['troop']
             self.result=-1
             self.actions.clear()
             self.stats=None
+        elif event=='join':
+            actor=msg.get('guest_actor')
+            if self.state!='active' or self.location is None or self.guest_actor or not integer(actor,1,999999):raise CommandError('invalid guest battle join')
+            self.guest_actor=actor
+        elif event=='audio':
+            name,volume,pitch=msg.get('name'),msg.get('volume'),msg.get('pitch')
+            if self.state!='active' or not isinstance(name,str) or len(name.encode('utf-8'))>40 or (name and not name.isprintable()) or any(x in name for x in ('/',chr(92),':','..',chr(34))) or not integer(volume,0,100) or not integer(pitch,50,150):
+                raise CommandError('invalid local battle audio cue')
+            self.bgm=[name,volume,pitch]
+        elif event=='host_join':
+            if self.state!='active' or self.location is None or not self.guest_actor or not self.host_left:raise CommandError('invalid host join')
+            self.host_left=False
+        elif event=='host_leave':
+            if self.state!='active' or self.location is None or not self.guest_actor or self.host_left:raise CommandError('invalid host escape')
+            self.host_left=True
+        elif event in ('leave','escape_failed'):
+            actor=msg.get('guest_actor')
+            if self.state!='active' or self.location is None or not integer(actor,1,999999) or self.guest_actor!=actor:raise CommandError('guest is not participating')
+            self.escape_result=[seq,actor,event=='leave']
+            if event=='leave':self.guest_actor=0
         elif event=='action':
             if self.state!='active' or msg.get('side') not in ('actor','enemy'):
                 raise CommandError('invalid observed action')
@@ -50,9 +87,14 @@ class BattleObservation:
         return True
 
     def snapshot(self,online):
-        return {'seq':self.seq,'state':self.state,'troop':self.troop,'result':self.result,
+        value={'seq':self.seq,'state':self.state,'troop':self.troop,'result':self.result,
                 'paused':self.state=='active' and 1 not in online,
                 'actions':[dict(a) for a in self.actions], 'stats':self.stats}
+        if self.location is not None:value.update(location=list(self.location),guest_actor=self.guest_actor)
+        if self.escape_result is not None:value['escape_result']=list(self.escape_result)
+        if self.host_left:value['host_left']=True
+        if self.bgm is not None:value['bgm']=list(self.bgm)
+        return value
 
 def encode_observation(snapshot,status,player_id):
     if status not in ('connecting','online','offline') or not integer(player_id,0,2):
@@ -65,6 +107,20 @@ def encode_observation(snapshot,status,player_id):
     if not integer(obs.get('troop'),0,999999) or not integer(obs.get('result'),-1,2) or type(obs.get('paused')) is not bool:
         raise ValueError('invalid observation metadata')
     rows=[f"BS2OBS1\t{status}\t{player_id}\t{obs['seq']}\t{obs['state']}\t{obs['troop']}\t{obs['result']}\t{int(obs['paused'])}"]
+    loc=obs.get('location')
+    if loc is not None:
+        actor=obs.get('guest_actor')
+        if not isinstance(loc,list) or len(loc)!=3 or not integer(loc[0],1,999999) or any(not integer(v,0,99999) for v in loc[1:]) or not integer(actor,0,999999):raise ValueError('bad battle participation')
+        rows.append('P\t'+'\t'.join(map(str,loc+[actor])))
+    if obs.get('host_left') is True:rows.append('H\t1')
+    cue=obs.get('bgm')
+    if cue is not None:
+        name,volume,pitch=cue
+        rows.append(f'M\t{name.encode("utf-8").hex()}\t{volume}\t{pitch}')
+    escaped=obs.get('escape_result')
+    if escaped is not None:
+        if not isinstance(escaped,list) or len(escaped)!=3 or not integer(escaped[0],1,obs['seq']) or not integer(escaped[1],1,999999) or type(escaped[2]) is not bool:raise ValueError('bad escape result')
+        rows.append(f'R\t{escaped[0]}\t{escaped[1]}\t{int(escaped[2])}')
     actions=obs.get('actions')
     if not isinstance(actions,list) or len(actions)>MAX_HISTORY:
         raise ValueError('invalid action history')

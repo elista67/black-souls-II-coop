@@ -103,12 +103,51 @@ module BS2CoopHostAttack
     @opened=false
     @current_request=nil
     @opened_at=nil
-    observe(:start,['start',troop])
+    origin=defined?(BS2CoopGuestSlot) ? BS2CoopGuestSlot.origin : nil
+    if origin
+      observe(:start,['start',troop]+origin+[BS2CoopGuestSlot.participant_id,BS2CoopGuestSlot.host_left? ? 1 : 0])
+    else
+      observe(:start,['start',troop])
+    end
+    @audio_last=nil;@battle_bgm=nil
+    observe_audio(true)
     observe_stats
     log('BATTLE_OBS_START',troop)
   rescue StandardError => e
     log('START_ERROR',e.class,e.message)
     @active=false
+  end
+  def self.observe_audio(force=false)
+    return unless @active && defined?(RPG::BGM)
+    return if !force && defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.host_left?
+    bgm=RPG::BGM.last
+    return unless bgm
+    name=bgm.name.to_s.encode('UTF-8')
+    return if name.bytesize>40 || name.include?('/') || name.include?("\\") || name.include?(':') || name.include?('..') || name.include?('"') || name=~/[[:cntrl:]]/
+    cue=[name,bgm.volume.to_i,bgm.pitch.to_i]
+    return if cue==@audio_last
+    @audio_last=cue;@battle_bgm=bgm.dup
+    observe(:audio,['audio',name.unpack('H*')[0],cue[1],cue[2]])
+    log('BATTLE_AUDIO_CUE',cue[1],cue[2])
+  rescue StandardError=>e
+    log('BATTLE_AUDIO_ERROR',e.class,e.message)
+  end
+  def self.resume_battle_audio
+    @battle_bgm.replay if @active && @battle_bgm
+  rescue StandardError=>e
+    log('BATTLE_AUDIO_RESUME_ERROR',e.class,e.message)
+  end
+  def self.host_joined
+    observe(:host_join,['host_join'])
+    observe_stats
+  end
+  def self.host_left
+    observe(:host_leave,['host_leave'])
+    observe_stats
+  end
+  def self.participant_joined(id)
+    observe(:join,['join',id])
+    observe_stats
   end
   def self.action(subject,action)
     return unless @active && subject && action && action.item
@@ -153,6 +192,7 @@ module BS2CoopHostAttack
     guard_item=$data_skills[guard]
     guard=0 unless guard!=skill && guard_item && actor.usable?(guard_item)
     options={['skill',skill]=>targets}
+    options[['escape',0]]=[-1] if BS2CoopGuestSlot.escape_available?
     options[['skill',guard]]=[-1] if guard>0
     friends=$game_party.battle_members
     alive=friends.select{|b|b.alive?}.map{|b|b.index}
@@ -239,7 +279,7 @@ module BS2CoopHostAttack
     row=rows.find{|line|line.start_with?("S\t")}
     return nil unless row
     a=row.split("\t")
-    return nil unless a.length==4 && ['skill','item'].include?(a[1]) && a[2]=~/\A[0-9]{1,6}\z/ && a[3]=~/\A-?[0-9]{1,2}\z/
+    return nil unless a.length==4 && ['skill','item','escape'].include?(a[1]) && a[2]=~/\A[0-9]{1,6}\z/ && a[3]=~/\A-?[0-9]{1,2}\z/
     [a[1],a[2].to_i,a[3].to_i]
   end
   def self.valid_candidate?(scene)
@@ -290,6 +330,21 @@ module BS2CoopHostAttack
     return unless ch
     a=@candidate
     kind,sid,target=ch
+    if kind=='escape'
+      return cancel_candidate('escape not offered') unless sid==0 && target==-1 && a[:options][['escape',0]]==[-1]
+      outcome=BS2CoopGuestSlot.try_escape(a[:actor])
+      return cancel_candidate('escape unavailable') if outcome==:unavailable
+      rid=@current_request;@current_request=nil;@opened=false;@candidate=nil
+      enqueue(:finish,['battle_input_finish',rid,'true'])
+      observe(outcome==:left ? :leave : :escape_failed,[outcome==:left ? 'leave' : 'escape_failed',a[:id]])
+      observe_stats
+      if outcome==:left && BS2CoopGuestSlot.host_left?
+        BattleManager.process_abort
+      else
+        scene.send(:turn_start)
+      end
+      return
+    end
     guarding=kind=='skill' && a[:guard]>0 && sid==a[:guard] && target==-1
     attacking=kind=='skill' && sid==a[:skill] && a[:targets].include?(target)
     offered=a[:options][[kind,sid]]

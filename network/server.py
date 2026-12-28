@@ -61,7 +61,7 @@ class Session:
             if player.slot!=1:
                 raise CommandError('only host may report observed battles')
             changed=self.observed_battle.apply(msg)
-            if msg.get('event')=='end':self.battle_input.cancel()
+            if msg.get('event') in ('end','leave'):self.battle_input.cancel()
             return changed
         if msg['type']=='battle_input_open':
             return self.battle_input.open(player.slot,msg,self.observed_battle,self.online())

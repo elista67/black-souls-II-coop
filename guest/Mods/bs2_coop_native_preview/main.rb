@@ -24,6 +24,13 @@ module BS2CoopNativePreview
   rescue IOError,SystemCallError
     nil
   end
+  def self.explicit_battle_end?
+    obs=read_file('battle-observation.tsv','BS2OBS1')
+    return false unless obs && obs[0].length==8
+    return true if obs[0][4]!='active'
+    row=obs[1].find{|r|r.start_with?("P\t")}
+    row && row.split("\t")[4].to_i==0
+  end
   def self.snapshot
     obs=read_file('battle-observation.tsv','BS2OBS1')
     stats=read_file('battle-stats.tsv','BS2STATS1')
@@ -39,10 +46,36 @@ module BS2CoopNativePreview
       (f[0]=='A' ? actors : enemies) << vals
     end
     return nil if actors.empty? || actors.length>4 || enemies.empty? || enemies.length>8
-    {:seq=>obs[0][3].to_i,:troop=>troop,:actors=>actors,:enemies=>enemies}
+    loc=obs[1].find{|row|row.start_with?('P' + "\t")}
+    meta=nil
+    if loc
+      v=loc.split("\t");return nil unless v.length==5 && v[1..-1].all?{|x|x=~/\A[0-9]{1,6}\z/}
+      map,x,y,id=v[1..-1].map{|x|x.to_i}
+      return nil unless id>0 && actors.any?{|a|a[0]==id}
+      meta={:map=>map,:x=>x,:y=>y,:guest=>id}
+    end
+    escape=nil
+    er=obs[1].find{|row|row.start_with?("R\t")}
+    if er
+      a=er.split("\t");escape=[a[1].to_i,a[2].to_i,a[3]=='1'] if a.length==4 && a[1]=~/\A[0-9]{1,16}\z/ && a[2]=~/\A[0-9]{1,6}\z/ && ['0','1'].include?(a[3])
+    end
+    cue=nil
+    m=obs[1].find{|row|row.start_with?("M\t")}
+    if m
+      a=m.split("\t",-1)
+      if a.length==4 && a[1]=~/\A(?:[a-f0-9]{2}){0,40}\z/ && a[2]=~/\A[0-9]{1,3}\z/ && a[3]=~/\A[0-9]{1,3}\z/
+        name=[a[1]].pack('H*').force_encoding('UTF-8')
+        cue=[name,a[2].to_i,a[3].to_i] if name.valid_encoding? && !name.include?('/') && !name.include?("\\") && !name.include?(':') && !name.include?('..') && (0..100).include?(a[2].to_i) && (50..150).include?(a[3].to_i)
+      end
+    end
+    {:seq=>obs[0][3].to_i,:troop=>troop,:actors=>actors,:enemies=>enemies,:participation=>meta,:escape=>escape,:bgm=>cue}
   end
-  def self.enter
-    return if @active || !snapshot || !$game_party || !$game_player || $game_message.busy? || $game_map.interpreter.running?
+  def self.enter(auto=false)
+    snap=snapshot
+    return if @active || !snap || !$game_party || !$game_player || $game_message.busy? || $game_map.interpreter.running?
+    meta=snap[:participation]
+    return if auto && !meta
+    return if meta && ($game_map.map_id!=meta[:map] || !defined?(BS2Progress) || !BS2Progress.saving_blocked?)
     @active=true
     SceneManager.call(Scene_CoopGuestPreview)
   rescue StandardError => e
@@ -55,6 +88,7 @@ class Scene_CoopGuestPreview < Scene_Base
   def start
     super
     @swapped=false
+    capture_map_audio
     @created=[]
     @seq=-1
     @snapshot=BS2CoopNativePreview.snapshot
@@ -124,6 +158,7 @@ class Scene_CoopGuestPreview < Scene_Base
     $game_troop.setup(@snapshot[:troop])
     $game_troop.instance_variable_set(:@in_battle,true)
     apply_snapshot(@snapshot)
+    apply_battle_audio(@snapshot)
     @spriteset=Spriteset_Battle.new
     @status_window=Window_BattleStatus.new
     @status_window.openness=255
@@ -155,6 +190,16 @@ class Scene_CoopGuestPreview < Scene_Base
     end
   end
   def apply_snapshot(snap)
+    ids=snap[:actors].map{|a|a[0]}
+    if snap[:participation]
+      $game_party.all_members.map{|a|a.id}.each{|id|$game_party.remove_actor(id) unless ids.include?(id)}
+      ids.each do |id|
+        next if $game_party.all_members.any?{|a|a.id==id}
+        raise 'Missing joining actor database definition' unless $data_actors[id]
+        $game_party.add_actor(id)
+      end
+      $game_party.instance_variable_set(:@actors,snap[:actors].sort_by{|a|a[1]}.map{|a|a[0]})
+    end
     snap[:actors].each do |row|
       actor=$game_actors[row[0]]
       raise 'Actor roster changed' unless actor && $game_party.battle_members.include?(actor)
@@ -175,7 +220,12 @@ class Scene_CoopGuestPreview < Scene_Base
     @native_command.set_handler(:skill,method(:on_native_skill))
     @native_command.set_handler(:item,method(:on_native_item))
     @native_command.set_handler(:cancel,method(:on_native_menu_cancel))
+    @native_command.set_handler(:escape,method(:on_native_escape))
     @native_command.setup(actor)
+    if state[:choices].include?(['escape',0,-1]) && !@native_command.instance_variable_get(:@list).any?{|e|e[:symbol]==:escape}
+      @native_command.add_command(Vocab.escape,:escape,true)
+      @native_command.create_contents
+    end
     # The game's custom actor command mode computes its own x/y.
     # Preserve that position; the default bottom alignment is only a fallback.
     if defined?(BattleCommand_Custom::ACTOR_MODE) && BattleCommand_Custom::ACTOR_MODE>=2 && @native_command.respond_to?(:set_position,true)
@@ -192,7 +242,8 @@ class Scene_CoopGuestPreview < Scene_Base
       skill_group=entry[:symbol]==:skill && options.any?{|v| v[0]=='skill' && v[1]!=attack && v[1]!=actor.guard_skill_id && $data_skills[v[1]] && $data_skills[v[1]].stype_id==entry[:ext]}
       entry[:enabled]=(entry[:symbol]==:attack && options.any?{|v|v[0]=='skill' && v[1]==attack}) ||
         (entry[:symbol]==:guard && options.include?(['skill',actor.guard_skill_id,-1])) || skill_group ||
-        (entry[:symbol]==:item && options.any?{|v|v[0]=='item' && (state[:item_counts]||{})[v[1]].to_i>0})
+        (entry[:symbol]==:item && options.any?{|v|v[0]=='item' && (state[:item_counts]||{})[v[1]].to_i>0}) ||
+        (entry[:symbol]==:escape && options.include?(['escape',0,-1]))
     end
     @native_command.contents.clear
     @native_command.draw_all_items
@@ -492,6 +543,15 @@ class Scene_CoopGuestPreview < Scene_Base
       @native_command.activate if @native_command
     end
   end
+  def on_native_escape
+    choice=['escape',0,-1]
+    if @native_input_state && @native_input_state[:choices].include?(choice) && BS2CoopInputView.send_choice(@native_input_state,choice)
+      BS2CoopNativePreview.log('NATIVE_ESCAPE_SENT',@native_input_actor.id)
+      @native_deferred=[:close,@native_input_request]
+    else
+      @native_command.activate if @native_command
+    end
+  end
   def on_native_menu_cancel
     @native_command.activate if @native_command
   end
@@ -514,6 +574,51 @@ class Scene_CoopGuestPreview < Scene_Base
       @native_command.activate if @native_command
     end
   end
+  def capture_map_audio
+    @saved_map_bgm=RPG::BGM.last.dup if RPG::BGM.last
+    @saved_map_bgs=RPG::BGS.last.dup if RPG::BGS.last
+    @played_battle_audio=false;@last_bgm_cue=nil
+  end
+  def apply_battle_audio(snap)
+    cue=snap[:bgm]
+    unless cue
+      b=$game_system.battle_bgm
+      cue=[b.name,b.volume,b.pitch] if b
+    end
+    return if !cue || cue==@last_bgm_cue
+    @last_bgm_cue=cue
+    RPG::BGM.new(*cue).play
+    RPG::BGS.stop
+    @played_battle_audio=true
+    BS2CoopNativePreview.log('LOCAL_BATTLE_AUDIO',cue[1],cue[2])
+  rescue StandardError=>e
+    BS2CoopNativePreview.log('LOCAL_BATTLE_AUDIO_ERROR',e.class,e.message)
+  end
+  def restore_map_audio
+    return unless @played_battle_audio
+    @saved_map_bgm.replay if @saved_map_bgm
+    @saved_map_bgs.replay if @saved_map_bgs
+    @played_battle_audio=false
+    BS2CoopNativePreview.log('LOCAL_MAP_AUDIO_RESTORED')
+  rescue StandardError=>e
+    BS2CoopNativePreview.log('LOCAL_AUDIO_RESTORE_ERROR',e.class,e.message)
+  end
+  def update_escape_notice(snap)
+    es=snap[:escape]
+    if es && es[0]!=@escape_notice_seq && !es[2]
+      @escape_notice_seq=es[0]
+      unless @escape_notice
+        @escape_notice=Sprite.new;@escape_notice.bitmap=Bitmap.new(220,28);@escape_notice.z=500
+        @escape_notice.x=(Graphics.width-220)/2;@escape_notice.y=8
+      end
+      bitmap=@escape_notice.bitmap;bitmap.clear;bitmap.fill_rect(0,0,220,28,Color.new(0,0,0,185))
+      bitmap.font.name=['Arial','VL Gothic'];bitmap.font.size=17;bitmap.font.color=Color.new(255,180,180)
+      bitmap.draw_text(0,0,220,28,'Escape failed',1);@escape_notice_frames=120;@escape_notice.visible=true
+    end
+    if @escape_notice && @escape_notice_frames
+      @escape_notice_frames-=1;@escape_notice.visible=false if @escape_notice_frames<=0
+    end
+  end
   def update
     super
     # Window_Selectable may still update its help after invoking a handler.
@@ -521,13 +626,19 @@ class Scene_CoopGuestPreview < Scene_Base
     apply_native_deferred
     snap=BS2CoopNativePreview.snapshot
     unless snap && @swapped && snap[:troop]==@snapshot[:troop]
+      @missing_since ||= Time.now
+      if !@swapped || BS2CoopNativePreview.explicit_battle_end? || Time.now-@missing_since>3
+        SceneManager.return
+      end
+      return
+    end
+    @missing_since=nil
+    if Input.trigger?(:B) && !@snapshot[:participation] && !@native_command && !@native_enemy_window
       SceneManager.return
       return
     end
-    if Input.trigger?(:B) && !@native_command && !@native_enemy_window
-      SceneManager.return
-      return
-    end
+    update_escape_notice(snap)
+    apply_battle_audio(snap)
     if @seq!=snap[:seq]
       apply_snapshot(snap)
       @status_window.refresh if @status_window
@@ -560,6 +671,12 @@ class Scene_CoopGuestPreview < Scene_Base
     BS2CoopNativePreview.log('RESTORE_ERROR',e.class,e.message)
   end
   def cleanup_visual
+    restore_map_audio
+    if @escape_notice && !@escape_notice.disposed?
+      @escape_notice.bitmap.dispose if @escape_notice.bitmap && !@escape_notice.bitmap.disposed?
+      @escape_notice.dispose
+    end
+    @escape_notice=nil
     close_native_command
     @spriteset.dispose if @spriteset
     @spriteset=nil
@@ -586,7 +703,12 @@ if defined?(Scene_Map) && Scene_Map.method_defined?(:update)
     alias_method :bs2_native_preview_orig_update,:update
     def update(*args,&block)
       result=bs2_native_preview_orig_update(*args,&block)
-      BS2CoopNativePreview.enter if Input.trigger?(:F7)
+      if Input.trigger?(:F7)
+        BS2CoopNativePreview.enter
+      else
+        @bs2_auto_battle_ticks=(@bs2_auto_battle_ticks||0)+1
+        BS2CoopNativePreview.enter(true) if @bs2_auto_battle_ticks%6==1
+      end
       result
     end
   end

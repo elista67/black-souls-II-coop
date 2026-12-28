@@ -72,6 +72,10 @@ python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\
 
 </details>
 
+### Участие в бою
+
+Если второй игрок стоит на расстоянии до 5 клеток, он автоматически вступает в бой. Если дальше — остаётся на карте. Подойди к метке `BATTLE`, чтобы присоединиться к уже начатому сражению. Для побега используй обычную команду Escape на своём ходу. После побега можно вернуться, сначала отойдя за пределы радиуса: после этого подойди обратно. Если другой игрок всё ещё выбирает действие, вступление дождётся безопасной границы хода. Пока другой игрок сражается, передвижение по текущей карте доступно, но отдельные новые бои и переходы между картами ещё ограничены.
+
 ### 4. Сохранение и обновление
 
 - Хост нажимает F5, чтобы создать отдельное кооп-сохранение. Обычные сейвы при этом не заменяются.
@@ -152,6 +156,10 @@ Enter the same session password on both PCs (at least 12 characters). Click OK i
 **Important:** a two-physical-PC session has not yet been verified. Do not expose the game port to the Internet or forward it on your router. For remote play use an encrypted private VPN. Both players must use the same mod version.
 
 </details>
+
+### Joining and escaping battles
+
+If the other player is within 5 tiles, they join automatically. If farther away, they remain on the map. Approach the `BATTLE` marker to join an ongoing fight. Use Escape on your own turn to flee. To rejoin after fleeing, first leave the battle radius and then return. If the other player is choosing an action, joining waits for a safe point. Movement on the current map is possible while the partner is battling, but separate new fights and map transitions are still limited.
 
 ### 4. Saving and updating
 

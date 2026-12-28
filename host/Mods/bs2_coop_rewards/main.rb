@@ -25,7 +25,13 @@ module BS2CoopRewards
     @entries<<[item,amount]
   end
   def self.capture(kind)
-    return yield unless @enabled && !@awarded[kind] && @recording.nil?
+    participating=defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.battle_active? ? BS2CoopGuestSlot.participating? : @enabled
+    return yield unless participating && defined?(BS2CoopGuestInventory) && BS2CoopGuestInventory.ready? && !@awarded[kind] && @recording.nil?
+    if BS2CoopGuestSlot.host_left?
+      @awarded[kind]=true
+      log('GUEST_SOLO_REWARD',kind)
+      return BS2CoopGuestInventory.with_bag{yield}
+    end
     @recording=kind
     @gold=0 if kind==:gold
     @entries=[] if kind==:items
@@ -104,3 +110,17 @@ if defined?(BattleManager)
   end
 end
 BS2CoopRewards.log('HOOK installed')
+
+# A distant guest is not awarded reserve-party experience for the host's solo battle.
+if defined?(Game_Actor) && Game_Actor.method_defined?(:gain_exp)
+  class Game_Actor
+    alias_method :bs2_proximity_orig_gain_exp,:gain_exp
+    def gain_exp(*args,&block)
+      if defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.battle_active?
+        return if id==BS2CoopGuestSlot.guest_id && !BS2CoopGuestSlot.participating?
+        return if id!=BS2CoopGuestSlot.guest_id && BS2CoopGuestSlot.host_left?
+      end
+      bs2_proximity_orig_gain_exp(*args,&block)
+    end
+  end
+end

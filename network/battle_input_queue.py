@@ -20,6 +20,7 @@ class BattleInputQueue:
             raise CommandError('stale input request')
         actor=msg.get('actor')
         if not integer(actor,1,999999):raise CommandError('invalid actor')
+        if getattr(observed,'location',None) is not None and actor!=observed.guest_actor:raise CommandError('guest is not participating')
         options=msg.get('options')
         if not isinstance(options,list) or not 1<=len(options)<=MAX_OPTIONS:
             raise CommandError('invalid option count')
@@ -28,8 +29,9 @@ class BattleInputQueue:
             if not isinstance(option,list) or len(option) not in (3,4):raise CommandError('invalid option')
             kind,item,targets=option[:3]
             quantity=option[3] if len(option)==4 else None
-            if kind not in ('skill','item') or not integer(item,1,999999):
-                raise CommandError('invalid skill or item')
+            if kind not in ('skill','item','escape') or not integer(item,0 if kind=='escape' else 1,0 if kind=='escape' else 999999):
+                raise CommandError('invalid skill, item or escape')
+            if kind=='escape' and (targets!=[-1] or len(option)!=3 or getattr(observed,'location',None) is None):raise CommandError('invalid escape option')
             if not isinstance(targets,list) or not 1<=len(targets)<=MAX_TARGETS or any(not integer(t,-1,63) for t in targets):
                 raise CommandError('invalid target list')
             if len(option)==4 and (kind!='item' or not integer(quantity,1,999999)):raise CommandError('invalid item quantity')
@@ -48,7 +50,7 @@ class BattleInputQueue:
             raise CommandError('stale input request')
         if p['choice'] is not None:raise CommandError('action already selected')
         kind,item,target=msg.get('kind'),msg.get('item'),msg.get('target')
-        if kind not in ('skill','item') or not integer(item,1,999999) or not integer(target,-1,63):
+        if kind not in ('skill','item','escape') or not integer(item,0 if kind=='escape' else 1,0 if kind=='escape' else 999999) or not integer(target,-1,63):
             raise CommandError('invalid action')
         if not any(row[0]==kind and row[1]==item and target in row[2] for row in p['options']):
             raise CommandError('action not offered by host')

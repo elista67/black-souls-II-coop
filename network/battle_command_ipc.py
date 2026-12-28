@@ -16,7 +16,7 @@ def parse_options(encoded):
         kind,item,targets=fields[:3]
         selected=targets.split(',')
         if not 1<=len(selected)<=MAX_TARGETS:raise ValueError('bad target count')
-        if kind not in ('skill','item'):raise ValueError('bad item kind')
+        if kind not in ('skill','item','escape'):raise ValueError('bad item kind')
         row=[kind,number(item),[number(t) for t in selected]]
         if len(fields)==4:
             if kind!='item':raise ValueError('skill quantity is invalid')
@@ -40,6 +40,15 @@ def parse_battle_command(kind,args):
         if kind=='battle_observe':
             if len(args)==3 and args[1]=='start':
                 return {'seq':number(args[0]),'event':'start','troop':number(args[2])}
+            if len(args)==7 and args[1]=='start':
+                return {'seq':number(args[0]),'event':'start','troop':number(args[2]),'location':[number(v) for v in args[3:6]],'guest_actor':number(args[6])}
+            if len(args)==8 and args[1]=='start' and args[7] in ('0','1'):
+                return {'seq':number(args[0]),'event':'start','troop':number(args[2]),'location':[number(v) for v in args[3:6]],'guest_actor':number(args[6]),'host_left':args[7]=='1'}
+            if len(args)==2 and args[1] in ('host_leave','host_join'):return {'seq':number(args[0]),'event':args[1]}
+            if len(args)==3 and args[1] in ('join','leave','escape_failed'):
+                return {'seq':number(args[0]),'event':args[1],'guest_actor':number(args[2])}
+            if len(args)==5 and args[1]=='audio':
+                return {'seq':number(args[0]),'event':'audio','name':bytes.fromhex(args[2]).decode('utf-8'),'volume':number(args[3]),'pitch':number(args[4])}
             if len(args)==5 and args[1]=='action' and args[2] in ('actor','enemy'):
                 return {'seq':number(args[0]),'event':'action','side':args[2],'subject':number(args[3]),'item':number(args[4])}
             if len(args)==4 and args[1]=='stats':
@@ -48,7 +57,7 @@ def parse_battle_command(kind,args):
                 return {'seq':number(args[0]),'event':'end','result':number(args[2])}
         elif kind=='battle_input_open' and len(args)==3:
             return {'input_id':number(args[0]),'actor':number(args[1]),'options':parse_options(args[2])}
-        elif kind=='battle_input_choose' and len(args)==4 and args[1] in ('skill','item'):
+        elif kind=='battle_input_choose' and len(args)==4 and args[1] in ('skill','item','escape'):
             return {'input_id':number(args[0]),'kind':args[1],'item':number(args[2]),'target':number(args[3])}
         elif kind=='battle_input_finish' and len(args)==2 and args[1] in ('true','false'):
             return {'input_id':number(args[0]),'accepted':args[1]=='true'}

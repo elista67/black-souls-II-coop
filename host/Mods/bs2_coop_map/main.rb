@@ -88,6 +88,7 @@ module BS2CoopMapView
     sprite.dispose
   end
   def self.update(scene)
+    update_battle_marker(scene) if $game_map
     return if scene.instance_variable_get(:@bs2_coop_view_failed)
     return unless $game_map && $game_player
     frames=scene.instance_variable_get(:@bs2_coop_view_frames).to_i+1
@@ -127,8 +128,36 @@ module BS2CoopMapView
     dispose(scene.instance_variable_get(:@bs2_coop_view_sprite)) rescue nil
     log('VIEW_DISABLED '+e.class.to_s+': '+e.message.to_s)
   end
+  # Map-only cue for the active battle origin, independent of moving players.
+  def self.update_battle_marker(scene)
+    marker=scene.instance_variable_get(:@bs2_battle_marker)
+    path=File.join(IPC,'battle-observation.tsv')
+    if Time.now-File.mtime(path)>2
+      marker.visible=false if marker && !marker.disposed?;return
+    end
+    rows=File.open(path,'rb'){|f|f.read(4097)}.to_s.split("\n")
+    h=rows.shift.to_s.split("\t");p=rows.find{|v|v.start_with?("P\t")}.to_s.split("\t")
+    valid=h[0]=='BS2OBS1' && h[1]=='online' && h[4]=='active' && p.length==5 && p[1].to_i==$game_map.map_id
+    unless valid
+      marker.visible=false if marker && !marker.disposed?;return
+    end
+    if !marker || marker.disposed?
+      marker=Sprite.new;marker.bitmap=Bitmap.new(86,28);marker.instance_variable_set(:@bs2_owned_bitmap,true)
+      b=marker.bitmap;b.fill_rect(0,0,86,23,Color.new(38,5,8,210));b.font.size=15;b.font.bold=true;b.font.color=Color.new(255,195,90)
+      b.draw_text(0,0,86,22,'BATTLE',1);b.fill_rect(40,23,6,5,Color.new(255,150,45));marker.z=210;marker.ox=43;marker.oy=28
+      scene.instance_variable_set(:@bs2_battle_marker,marker)
+    end
+    marker.x=($game_map.adjust_x(p[2].to_i)*32+16).to_i;marker.y=($game_map.adjust_y(p[3].to_i)*32).to_i
+    marker.visible=marker.x>=-43 && marker.x<=Graphics.width+43 && marker.y>=-28 && marker.y<=Graphics.height+28
+  rescue IOError,SystemCallError
+    marker.visible=false if marker && !marker.disposed?
+  rescue StandardError=>e
+    log('BATTLE_MARKER_ERROR '+e.class.to_s)
+  end
   def self.cleanup(scene)
     dispose(scene.instance_variable_get(:@bs2_coop_view_sprite))
+    dispose(scene.instance_variable_get(:@bs2_battle_marker))
+    scene.instance_variable_set(:@bs2_battle_marker,nil)
     scene.instance_variable_set(:@bs2_coop_view_sprite,nil)
   rescue StandardError
     nil

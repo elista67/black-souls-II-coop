@@ -18,11 +18,13 @@ class SnapshotBudgetTest(unittest.TestCase):
         s.world.state['revision']=9007199254740991
         s.revision=9007199254740991
         s.battle=Battle()
-        s.observed_battle.apply({'seq':1,'event':'start','troop':999999})
+        s.observed_battle.apply({'seq':1,'event':'start','troop':999999,'location':[999999,99999,99999],'guest_actor':999999,'host_left':True})
         for i in range(2,2+MAX_HISTORY):
             s.observed_battle.apply({'seq':i,'event':'action','side':'enemy','subject':999999,'item':999999})
         seq=2+MAX_HISTORY
         s.observed_battle.apply({'seq':seq,'event':'stats','stats':{'actors':[[999999-i,i,999999999,999999999,999999999,999999999,100,1000] for i in range(4)],'enemies':[[999999-i,i,999999999,999999999,999999999,999999999,100,1000] for i in range(8)]}})
+        s.observed_battle.apply({'seq':seq+1,'event':'escape_failed','guest_actor':999999})
+        s.observed_battle.apply({'seq':seq+2,'event':'audio','name':'B'*40,'volume':100,'pitch':150})
         options=[['skill',999999-i,list(range(56,56+MAX_TARGETS))] for i in range(MAX_OPTIONS)]
         s.battle_input.open(1,{'input_id':1,'actor':999999,'options':options},s.observed_battle,{1,2})
         s.battle_input.choose(2,{'input_id':1,'kind':'skill','item':999999,'target':63},s.observed_battle,{1,2})

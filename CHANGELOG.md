@@ -4,6 +4,13 @@
 
 ## Русский
 
+### v0.26-alpha
+- Радиус совместного боя — 5 клеток. Дальний игрок остаётся на карте, может подойти к метке BATTLE и вступить в уже начавшийся бой. Проверено ручное вступление гостя и повторное вступление хоста после побега, а также обе стороны в реальном ATB-движке.
+- Раздельный побег для обоих игроков: неудачный побег не завершает бой, успешный выводит только одного. Награду получает оставшийся участник; сбежавший игрок может ходить по текущей карте и снова вступить после выхода из радиуса.
+- У гостя играет штатная музыка битвы из его установленной игры, после боя или побега восстанавливается музыка карты. Добавлена метка BATTLE и устранено мгновенное закрытие гостевого окна при краткой рассинхронизации кадров.
+- Пока не поддерживаются два независимых боя одновременно и переходы между картами во время боя партнёра. Анимация визуального перехода при позднем вступлении будет добавлена отдельно.
+- 103 автоматических теста прошли; ручная проверка двумя клиентами на одном ПК подтверждена.
+
 ### v0.25-alpha
 - После начальной зоны общий прогресс, сумка и герой гостя подключаются автоматически. Игроки сохраняют возможность находиться в разных локациях, следование за хостом включается и выключается F8. Справа сверху показан статус ON/OFF. Проверено в настоящем игровом движке, включая числовой сюжетный прогресс между разными картами.
 - Участие в бою по расстоянию и вступление в уже начатый бой пока разрабатываются.
@@ -29,6 +36,13 @@
 ---
 
 ## English
+
+### v0.26-alpha
+- Five-tile co-op battle radius. A distant player stays on the map, approaches the BATTLE marker and joins an ongoing fight. Manual guest joining and host rejoining after escape verified, plus both directions in the actual ATB engine.
+- Independent escape for both players: failure does not end the fight; success removes only the escaping player. The remaining participant receives rewards; the escaped player can walk around the current map and rejoin after leaving the radius.
+- Guest battle music uses the existing local game audio and map music is restored after battle or escape. Added BATTLE marker and reduced preview flicker during short snapshot mismatches.
+- Concurrent independent fights and cross-map travel during the partner's battle are not yet supported. Visual battle entrance animation will be added separately.
+- 103 automated tests passed; manual two-client test on one PC verified.
 
 ### v0.25-alpha
 - Guest progress, inventory and character now activate automatically after the introductory map. Players can explore separate maps; F8 toggles optional host following, with an upper-right ON/OFF indicator. Verified in the real engine including numeric story state between different maps.

@@ -241,6 +241,7 @@ module BS2CoopEventInteraction
           event=event_ready(map,id)
           guest_ok=etype!=:battle || (defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id)
           if event && event_kind(event,map,id)==etype && peer_near?(map,event) && guest_ok
+            BS2CoopGuestSlot.prepare_guest_encounter(map,event.x,event.y,id) if etype==:battle && defined?(BS2CoopGuestSlot)
             event.start
             log('HOST_EVENT_STARTED',map,id,meta[0],etype)
           else
