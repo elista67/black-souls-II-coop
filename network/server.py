@@ -69,7 +69,7 @@ class Session:
         if self.solo.locked():
             if kind in ('event_request','guest_equip_request','guest_equip_resolve'):
                 raise CommandError('guest occupied by solo battle')
-            if kind=='battle_observe' and (msg.get('event')=='join' or msg.get('event')=='start' and msg.get('guest_actor',0)):
+            if self.solo.combat_locked() and kind=='battle_observe' and (msg.get('event')=='join' or msg.get('event')=='start' and msg.get('guest_actor',0)):
                 raise CommandError('guest reserved for solo battle')
             if self.solo.combat_locked() and kind in ('guest_bag_update','guest_character_update'):
                 raise CommandError('guest state reserved for solo battle')
@@ -79,6 +79,11 @@ class Session:
             if player.slot!=1:
                 raise CommandError('only host may report observed battles')
             changed=self.observed_battle.apply(msg)
+            # Native guest combat has not started before approval. A valid
+            # participating host observation wins a race against a request;
+            # rejecting it would disable the host observation stream.
+            if msg.get('event')=='join' or msg.get('event')=='start' and self.observed_battle.guest_actor:
+                self.solo.cancel_requested()
             if msg.get('event') in ('end','leave'):self.battle_input.cancel()
             return changed
         if msg['type']=='battle_input_open':

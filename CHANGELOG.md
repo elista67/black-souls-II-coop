@@ -4,6 +4,10 @@
 
 ## Русский
 
+### v0.33-alpha
+- На одной карте гость теперь может начать отдельный бой первым, если игроки находятся дальше пяти клеток. Хост может начать другой бой, но не с тем же противником.
+- В реальном движке проверены оба порядка начала боя, защита от дубля и восстановление после отмены гибели гостя. 128 автоматических тестов. Вступление хоста в уже начатый бой гостя пока не поддерживается.
+
 ### v0.32-alpha
 - Если бой отменён до подтверждения результата смерти, гость восстанавливает состояние до смерти. Проверено в игре с имитацией разрыва соединения на сервере.
 - В отдельном бою гостя восстановлен оригинальный сценарий гибели: потеря душ и возрождение происходят в его собственной игре, не прерывая бой хоста.
@@ -65,6 +69,10 @@
 ---
 
 ## English
+
+### v0.33-alpha
+- On the same map, the guest may start an independent fight first when the players are more than five tiles apart. The host can start a different encounter, but not the same enemy.
+- Both fight orders, duplicate encounter prevention, and guest death-cancellation recovery verified in the real engine. 128 automated tests passed. Joining a guest-owned fight is not yet supported.
 
 ### v0.32-alpha
 - If a battle lease is cancelled before the death result is acknowledged, the guest restores the pre-death snapshot; verified in the real engine with a simulated server-side disconnect.

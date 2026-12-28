@@ -85,19 +85,33 @@ module BS2CoopSolo
     page=event.pages[0];c=page.condition
     page.trigger==2 && ![c.switch1_valid,c.switch2_valid,c.variable_valid,c.self_switch_valid,c.item_valid,c.actor_valid].any? && simple_page?(page.list,troop)
   rescue StandardError=>e;log('SOLO_EVENT_ERROR',e.class,e.message);false;end
-  def self.guest_far_from_host_fight?(map)
+  # nil = stale/malformed observation. Keep a distant interaction blocked
+  # instead of falling back to a host-owned native fight on stale data.
+  def self.guest_same_map_separated?(map,host)
     obs=BS2CoopEventInteraction.read_file('battle-observation.tsv','BS2OBS1')
-    return false unless obs && obs[0][2]=='2' && obs[0][4]=='active'
+    return nil unless obs && obs[0][2]=='2' && obs[0].length==8 && ['idle','ended','active'].include?(obs[0][4])
+    if ['idle','ended'].include?(obs[0][4])
+      return ($game_player.x-host[1]).abs+($game_player.y-host[2]).abs>5
+    end
     row=obs[1].find{|v|v.start_with?("P\t")};a=row.to_s.split("\t")
-    return false unless a.length==5 && a[1..-1].all?{|v|v=~/\A[0-9]{1,6}\z/}
+    return nil unless a.length==5 && a[1..-1].all?{|v|v=~/\A[0-9]{1,6}\z/}
     m,x,y,guest=a[1..-1].map{|v|v.to_i}
     m==map && guest==0 && ($game_player.x-x).abs+($game_player.y-y).abs>5
   end
   def self.host_independent_available?(s)
     return true if $game_map.map_id!=s[:map]
-    return false unless BS2CoopGuestSlot.battle_active? && !BS2CoopGuestSlot.participating?
-    origin=BS2CoopGuestSlot.origin;peer=BS2CoopGuestSlot.peer_position
-    return false unless origin && peer && peer[0]==origin[0] && (peer[1]-origin[1]).abs+(peer[2]-origin[2]).abs>5
+    peer=BS2CoopGuestSlot.peer_position
+    return false unless peer && peer[0]==s[:map]
+    unless BS2CoopGuestSlot.battle_active?
+      # An event can have been queued before its interpreter starts.
+      # Do not approve the same event while that local start is pending.
+      event=$game_map.events[s[:event]]
+      return false unless BS2Progress.safe_map? && !$game_party.in_battle && event && !event.starting
+      return ($game_player.x-peer[1]).abs+($game_player.y-peer[2]).abs>5
+    end
+    return false if BS2CoopGuestSlot.participating?
+    origin=BS2CoopGuestSlot.origin
+    return false unless origin && peer[0]==origin[0] && (peer[1]-origin[1]).abs+(peer[2]-origin[2]).abs>5
     # The same moving enemy can appear at different coordinates in two
     # clients, so do not lease the host's currently executing event ID.
     interpreter=$game_map.interpreter
@@ -110,7 +124,12 @@ module BS2CoopSolo
     map=$game_map.map_id;id=event.id;troops=page_troops(event,map,id)
     return false unless !troops.empty? && BS2CoopEventInteraction.event_kind(event,map,id)==:battle
     host=defined?(BS2CoopFollowHost) ? BS2CoopFollowHost.host_position : nil
-    return false unless host && (host[0]!=map || guest_far_from_host_fight?(map))
+    return false unless host
+    if host[0]==map
+      separated=guest_same_map_separated?(map,host)
+      return true if separated.nil? && ($game_player.x-host[1]).abs+($game_player.y-host[2]).abs>5
+      return false unless separated
+    end
     s=state;return true unless s && s[:role]==2 && s[:phase]=='idle' && BS2Progress.safe_map? && ($game_player.x-event.x).abs+($game_player.y-event.y).abs<=2
     troop=troops[rand(troops.length)]
     bag=BS2CoopGuestInventory.read_state;ch=BS2CoopGuestCharacter.read_state

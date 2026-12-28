@@ -100,3 +100,72 @@ class SoloBattleTests(unittest.TestCase):
         with self.assertRaises(CommandError):self.finish(2,bag={'gold':101,'entries':[]})
         with self.assertRaises(CommandError):self.finish(2,character=dict(self.char,exp=20))
         self.assertEqual(self.s.guest_bag.revision,1);self.assertEqual(self.s.guest_character.revision,1)
+
+    def test_guest_first_same_map_idle_host_threshold_and_later_distinct_fight(self):
+        self.a.pos=dict(map_id=51,x=18,y=46);self.b.pos=dict(map_id=51,x=18,y=41)
+        req=dict(self.req,event_id=14)
+        with self.assertRaises(CommandError):self.s.command(self.b,req)
+        self.b.pos['y']=40
+        self.s.command(self.b,req)
+        self.assertEqual(self.s.solo.current()['basis'],'host_idle')
+        self.s.command(self.a,dict(type='solo_approve',lease_id=1,accepted=True,bag_revision=1,character_revision=1))
+        self.assertEqual(self.s.solo.current()['phase'],'active')
+        self.s.command(self.a,dict(type='battle_observe',seq=1,event='start',troop=1,location=[51,18,46],guest_actor=0))
+        self.finish()
+        self.assertEqual(self.s.observed_battle.state,'active')
+        self.assertEqual(self.s.observed_battle.guest_actor,0)
+        self.assertTrue(self.s.progress.values['ss.51.14.D'])
+        self.assertFalse(self.s.progress.values.get('ss.51.13.D'))
+
+    def test_guest_first_after_ended_host_fight(self):
+        self.a.pos=dict(map_id=51,x=18,y=46);self.b.pos=dict(map_id=51,x=18,y=40)
+        self.s.command(self.a,dict(type='battle_observe',seq=1,event='start',troop=1,location=[51,18,46],guest_actor=0))
+        self.s.command(self.a,dict(type='battle_observe',seq=2,event='end',result=1))
+        self.s.command(self.b,dict(self.req,event_id=14))
+        self.s.command(self.a,dict(type='solo_approve',lease_id=1,accepted=True,bag_revision=1,character_revision=1))
+        self.assertEqual(self.s.solo.current()['phase'],'active')
+
+    def test_host_moving_inside_radius_before_guest_first_approval_cancels(self):
+        self.a.pos=dict(map_id=51,x=18,y=46);self.b.pos=dict(map_id=51,x=18,y=40)
+        self.s.command(self.b,dict(self.req,event_id=14))
+        self.a.pos['y']=45
+        self.s.command(self.a,dict(type='solo_approve',lease_id=1,accepted=True,bag_revision=1,character_revision=1))
+        self.assertFalse(self.s.solo.locked())
+        self.assertEqual(self.s.solo.last_result['outcome'],'cancelled')
+
+    def test_host_native_start_before_guest_first_approval_changes_basis(self):
+        self.a.pos=dict(map_id=51,x=18,y=46);self.b.pos=dict(map_id=51,x=18,y=40)
+        self.s.command(self.b,dict(self.req,event_id=14))
+        self.s.command(self.a,dict(type='battle_observe',seq=1,event='start',troop=1,location=[51,18,46],guest_actor=0))
+        self.s.command(self.a,dict(type='solo_approve',lease_id=1,accepted=True,bag_revision=1,character_revision=1))
+        self.assertFalse(self.s.solo.locked())
+        self.assertEqual(self.s.solo.last_result['outcome'],'cancelled')
+        self.assertEqual(self.s.observed_battle.state,'active')
+        # A fresh request in the now-active context can then succeed.
+        self.s.command(self.b,dict(self.req,event_id=14))
+        self.s.command(self.a,dict(type='solo_approve',lease_id=2,accepted=True,bag_revision=1,character_revision=1))
+        self.assertEqual(self.s.solo.current()['phase'],'active')
+
+    def test_shared_host_start_wins_against_requested_not_active_guest_lease(self):
+        self.a.pos=dict(map_id=51,x=18,y=46);self.b.pos=dict(map_id=51,x=18,y=40)
+        self.s.command(self.b,dict(self.req,event_id=14))
+        self.b.pos['y']=41
+        with self.assertRaises(CommandError):
+            self.s.command(self.a,dict(type='battle_observe',seq=2,event='start',troop=1,location=[51,18,46],guest_actor=201))
+        self.assertEqual(self.s.solo.current()['phase'],'requested')
+        self.s.command(self.a,dict(type='battle_observe',seq=1,event='start',troop=1,location=[51,18,46],guest_actor=201))
+        self.assertFalse(self.s.solo.locked())
+        self.assertEqual(self.s.solo.last_result['outcome'],'cancelled')
+        self.assertEqual(self.s.observed_battle.guest_actor,201)
+        with self.assertRaises(CommandError):
+            self.s.command(self.a,dict(type='solo_approve',lease_id=1,accepted=True,bag_revision=1,character_revision=1))
+
+    def test_valid_join_cancels_request_but_not_active_lease(self):
+        self.a.pos=dict(map_id=51,x=18,y=46);self.b.pos=dict(map_id=51,x=18,y=40)
+        self.s.command(self.a,dict(type='battle_observe',seq=1,event='start',troop=1,location=[51,18,46],guest_actor=0))
+        self.s.command(self.b,dict(self.req,event_id=14))
+        self.b.pos['y']=41
+        self.s.command(self.a,dict(type='battle_observe',seq=2,event='join',guest_actor=201))
+        self.assertFalse(self.s.solo.locked())
+        self.assertEqual(self.s.observed_battle.guest_actor,201)
+        self.assertEqual(self.s.solo.last_result['outcome'],'cancelled')
