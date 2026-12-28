@@ -186,12 +186,21 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
     if character_enabled:
         older_character={v['request_id'] for v in (read_character_command(character_offer,False),read_character_command(character_update,True)) if v}
         write_atomic(character_file,encode_character('connecting',0))
-    solo_file=folder/'solo-status.tsv';solo_command=folder/'solo-command.tsv';solo_receipt=folder/'solo-receipt.tsv'
+    solo_file=folder/'solo-status.tsv';solo_command=folder/'solo-command.tsv';solo_receipt=folder/'solo-receipt.tsv';solo_context=folder/'solo-context.tsv'
     initial_solo=read_solo_command(solo_command) if solo_enabled else None
-    if solo_enabled:write_atomic(solo_file,encode_solo('connecting',0))
+    if solo_enabled:
+        write_atomic(solo_file,encode_solo('connecting',0));write_atomic(solo_context,'')
     async def solo_loop():
-        last=(initial_solo or {}).get('request_id')
+        last=(initial_solo or {}).get('request_id');last_tier=None
         while True:
+            if c.id==1:
+                try:
+                    with solo_context.open('rb') as f:raw=f.read(8)
+                    if raw in (b'0\n',b'1\n',b'2\n',b'0\r\n',b'1\r\n',b'2\r\n'):
+                        tier=int(raw)
+                        if tier!=last_tier:
+                            await progress_request('solo_context',tier=tier);last_tier=tier
+                except (OSError,ProtocolError):pass
             cmd=read_solo_command(solo_command)
             if cmd and cmd['request_id']!=last:
                 last=cmd.pop('request_id');kind=cmd.pop('type')

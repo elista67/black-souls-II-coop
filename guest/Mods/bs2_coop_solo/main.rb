@@ -3,15 +3,15 @@
 module BS2CoopSolo
   ROOT=File.expand_path(File.dirname(__FILE__))
   IPC=File.join(File.dirname(ROOT),'bs2_coop_probe')
-  EVENTS={[47,7]=>129,[51,13]=>1,[51,14]=>1,[51,15]=>3,[51,16]=>4,[53,15]=>8,[53,16]=>8,[53,17]=>8,[53,19]=>4,[53,20]=>8,[53,21]=>8}
+  EVENTS={[29,24]=>[177],[37,8]=>[65,66,67,68,69,70],[37,31]=>[65,66,67,68,69,70],[37,32]=>[65,66,67,68,69,70],[37,33]=>[65,66,67,68,69,70],[37,34]=>[65,66,67,68,69,70],[37,35]=>[65,66,67,68,69,70],[37,36]=>[65,66,67,68,69,70],[37,38]=>[65,66,67,68,69,70],[37,39]=>[65,66,67,68,69,70],[37,40]=>[65,66,67,68,69,70],[37,42]=>[65,66,67,68,69,70],[37,43]=>[65,66,67,68,69,70],[37,44]=>[65,66,67,68,69,70],[37,45]=>[65,66,67,68,69,70],[37,46]=>[65,66,67,68,69,70],[37,48]=>[65,66,67,68,69,70],[37,49]=>[65,66,67,68,69,70],[37,50]=>[65,66,67,68,69,70],[37,51]=>[65,66,67,68,69,70],[37,52]=>[65,66,67,68,69,70],[47,7]=>[129],[51,13]=>[1],[51,14]=>[1],[51,15]=>[3],[51,16]=>[4],[53,15]=>[8],[53,16]=>[8],[53,17]=>[8],[53,19]=>[4],[53,20]=>[8],[53,21]=>[8]}
   @local=nil;@counter=0;@host_response=nil;@host_applied=nil;@running=false
   def self.log(*v);File.open(File.join(ROOT,'solo.log'),'ab'){|f|f.puts(v.join(' '))};rescue StandardError;nil;end
   def self.state
     path=File.join(IPC,'solo-status.tsv');return nil if Time.now-File.mtime(path)>2
     raw=File.open(path,'rb'){|f|f.read(513)};return nil unless raw.bytesize<=512 && raw[-1,1]=="\n"
-    a=raw.strip.split("\t");return nil unless a.length==13 && a[0]=='BS2SOLO1' && a[1]=='online' && ['1','2'].include?(a[2]) && ['idle','requested','active','finished'].include?(a[3])
-    return nil unless a[4..9].all?{|v|v=~/\A[0-9]{1,16}\z/} && a[10]=~/\A(?:-1|0|1|2)\z/ && a[11]=~/\A[0-9]{1,16}\z/
-    @last_state={:role=>a[2].to_i,:phase=>a[3],:id=>a[4].to_i,:map=>a[5].to_i,:event=>a[6].to_i,:troop=>a[7].to_i,:bag_rev=>a[8].to_i,:char_rev=>a[9].to_i,:result=>a[10].to_i,:last_id=>a[11].to_i,:outcome=>a[12]}
+    a=raw.strip.split("\t");return nil unless a.length==14 && a[0]=='BS2SOLO1' && a[1]=='online' && ['1','2'].include?(a[2]) && ['idle','requested','active','finished'].include?(a[3])
+    return nil unless a[4..9].all?{|v|v=~/\A[0-9]{1,16}\z/} && a[10]=~/\A(?:-1|0|1|2)\z/ && a[11]=~/\A[0-9]{1,16}\z/ && a[13]=~/\A(?:-1|0|1|2)\z/
+    @last_state={:role=>a[2].to_i,:phase=>a[3],:id=>a[4].to_i,:map=>a[5].to_i,:event=>a[6].to_i,:troop=>a[7].to_i,:bag_rev=>a[8].to_i,:char_rev=>a[9].to_i,:result=>a[10].to_i,:last_id=>a[11].to_i,:outcome=>a[12],:tier=>a[13].to_i}
   rescue IOError,SystemCallError;nil;end
   def self.locked?;s=state;s && s[:phase]!='idle';end
   def self.host_locked?;s=state || @last_state;s && s[:role]==1 && s[:phase]!='idle';end
@@ -32,12 +32,56 @@ module BS2CoopSolo
     log('SOLO_REJECTED',a[2]);true
   rescue IOError,SystemCallError;false;end
   def self.simple_page?(list,troop)
-    return false unless list && list.map{|c|c.code}==[117,301,601,123,0,602,123,0,603,117,0,604,0]
+    return false unless list
+    if troop==177
+      return false unless list.map{|c|c.code}==[117,355,301,601,123,0,602,123,0,603,117,0,604,0] && list[1].parameters==['reset_stealth']
+      list=list[0,1]+list[2..-1]
+    end
+    return false unless list.map{|c|c.code}==[117,301,601,123,0,602,123,0,603,117,0,604,0]
     list[0].parameters==[49] && list[1].parameters==[0,troop,true,true] && list[3].parameters==['D',0] && list[6].parameters==['B',0] && list[9].parameters==[11]
   end
+  def self.host_tier
+    return 2 if $game_switches[14]
+    $game_variables[38].to_i>=1 ? 1 : 0
+  end
+  # Review the exact random-branch command structure, not arbitrary event scripts.
+  def self.random_page_tier(page)
+    return nil unless page && page.trigger==2
+    c=page.condition
+    return nil if [c.switch2_valid,c.self_switch_valid,c.item_valid,c.actor_valid].any?
+    tier= if !c.switch1_valid && c.variable_valid && c.variable_id==38 && c.variable_value==1;1
+          elsif c.switch1_valid && c.switch1_id==14 && !c.variable_valid;2
+          end
+    return nil unless tier
+    list=page.list;prefix=tier==1 ? [117,122] : [122]
+    block=[111,301,601,123,0,602,123,0,603,117,0,604,0,412]
+    return nil unless list.map{|cmd|cmd.code}==prefix+block*3+[0]
+    return nil unless (tier!=1 || list[0].parameters==[49]) && list[prefix.length-1].parameters==[4,4,0,2,1,3]
+    troops=tier==1 ? [65,66,67] : [68,69,70]
+    troops.each_with_index do |tr,i|
+      a=list[prefix.length+i*block.length,block.length]
+      return nil unless a[0].parameters==[1,4,0,i+1,0] && a[1].parameters==[0,tr,true,true] && a[3].parameters==['D',0] && a[6].parameters==['B',0] && a[9].parameters==[11]
+    end
+    tier
+  end
+  def self.page_troops(event,map,id)
+    allowed=EVENTS[[map,id]];return [] unless event && allowed
+    if map==37
+      tier=random_page_tier(event.instance_variable_get(:@page))
+      return [] unless tier
+      return tier==1 ? allowed[0,3] : allowed[3,3]
+    end
+    simple_page?(event.instance_variable_get(:@list),allowed[0]) ? allowed : []
+  end
   def self.original_event?(map,id,troop)
-    return false unless EVENTS[[map,id]]==troop && !$game_self_switches[[map,id,'D']]
-    event=load_data(sprintf('Data/Map%03d.rvdata2',map)).events[id];return false unless event && event.pages.length==3
+    allowed=EVENTS[[map,id]];return false unless allowed && allowed.include?(troop) && !$game_self_switches[[map,id,'D']] && !$game_self_switches[[map,id,'B']]
+    event=load_data(sprintf('Data/Map%03d.rvdata2',map)).events[id];return false unless event
+    if map==37
+      return false unless event.pages.length==4 && random_page_tier(event.pages[0])==1 && random_page_tier(event.pages[1])==2
+      tier=host_tier;return false if tier==0
+      return (tier==1 ? allowed[0,3] : allowed[3,3]).include?(troop)
+    end
+    return false unless event.pages.length==3
     page=event.pages[0];c=page.condition
     page.trigger==2 && ![c.switch1_valid,c.switch2_valid,c.variable_valid,c.self_switch_valid,c.item_valid,c.actor_valid].any? && simple_page?(page.list,troop)
   rescue StandardError=>e;log('SOLO_EVENT_ERROR',e.class,e.message);false;end
@@ -63,11 +107,12 @@ module BS2CoopSolo
   def self.guest_event?(event)
     return false unless defined?(BS2Progress) && BS2Progress.saving_blocked? && $game_map && event
     return true if @local && BS2CoopEventInteraction::ALL_KEYS.include?([$game_map.map_id,event.id])
-    map=$game_map.map_id;id=event.id;troop=EVENTS[[map,id]]
-    return false unless troop && BS2CoopEventInteraction.event_kind(event,map,id)==:battle
+    map=$game_map.map_id;id=event.id;troops=page_troops(event,map,id)
+    return false unless !troops.empty? && BS2CoopEventInteraction.event_kind(event,map,id)==:battle
     host=defined?(BS2CoopFollowHost) ? BS2CoopFollowHost.host_position : nil
     return false unless host && (host[0]!=map || guest_far_from_host_fight?(map))
-    s=state;return true unless s && s[:role]==2 && s[:phase]=='idle' && BS2Progress.safe_map? && ($game_player.x-event.x).abs+($game_player.y-event.y).abs<=2 && simple_page?(event.instance_variable_get(:@list),troop)
+    s=state;return true unless s && s[:role]==2 && s[:phase]=='idle' && BS2Progress.safe_map? && ($game_player.x-event.x).abs+($game_player.y-event.y).abs<=2
+    troop=troops[rand(troops.length)]
     bag=BS2CoopGuestInventory.read_state;ch=BS2CoopGuestCharacter.read_state
     return true unless bag && bag[:bag] && ch && ch[:character] && $game_party.leader && $game_party.leader.id==ch[:character][:template]
     req=command('request',[map,id,troop,bag[:revision],ch[:revision]])
@@ -79,6 +124,10 @@ module BS2CoopSolo
   end
   def self.host_tick(s)
     return unless s && s[:role]==1 && $game_party && $game_map
+    tier=host_tier
+    if @reported_tier!=tier || s[:tier]!=tier
+      File.open(File.join(IPC,'solo-context.tsv'),'wb'){|f|f.puts(tier)};@reported_tier=tier
+    end
     return if s[:phase]=='idle'
     bag=BS2CoopGuestInventory.read_state;ch=BS2CoopGuestCharacter.read_state
     return unless bag && ch && bag[:bag] && ch[:character]
@@ -118,7 +167,7 @@ module BS2CoopSolo
     p=@local
     return false unless p && BS2Progress.safe_map? && $game_map.map_id==s[:map]
     event=$game_map.events[s[:event]]
-    unless event && BS2CoopEventInteraction.event_kind(event,s[:map],s[:event])==:battle && simple_page?(event.instance_variable_get(:@list),s[:troop]) && ($game_player.x-event.x).abs+($game_player.y-event.y).abs<=2
+    unless event && BS2CoopEventInteraction.event_kind(event,s[:map],s[:event])==:battle && page_troops(event,s[:map],s[:event]).include?(s[:troop]) && ($game_player.x-event.x).abs+($game_player.y-event.y).abs<=2
       log('SOLO_START_PAGE_CHANGED',event && BS2CoopEventInteraction.event_kind(event,s[:map],s[:event]),$game_player.x,$game_player.y,event && event.x,event && event.y)
       return false
     end
@@ -129,6 +178,10 @@ module BS2CoopSolo
     unless ok && actual_char==ch[:character] && actual_bag==bag[:bag]
       log('SOLO_START_STATE_MISMATCH',ok,actual_char.inspect,ch[:character].inspect,actual_bag==bag[:bag])
       return false
+    end
+    if [s[:map],s[:event],s[:troop]]==[29,24,177]
+      return false unless $game_player.respond_to?(:reset_stealth)
+      $game_player.reset_stealth
     end
     @running=true;p[:started]=true;p[:base_bag_rev]=s[:bag_rev];p[:base_char_rev]=s[:char_rev]
     BattleManager.setup(s[:troop],true,true)
@@ -150,6 +203,10 @@ module BS2CoopSolo
   end
   def self.guest_tick(s)
     return unless s && s[:role]==2 && BS2Progress.saving_blocked? && $game_party && BS2Progress.safe_map?
+    if @guest_context_tier!=s[:tier]
+      @guest_context_tier=s[:tier]
+      $game_map.need_refresh=true if $game_map.map_id==37
+    end
     p=@local
     if !p
       command('cancel',[s[:id]]) if ['requested','active'].include?(s[:phase])
@@ -182,6 +239,16 @@ module BS2CoopSolo
 end
 if defined?(Game_Event)
   class Game_Event
+    # Scope the host's encounter tier to these exact enemy pages only.
+    # Never overwrite the guest's underlying story switch or variable.
+    alias_method :bs2_solo_orig_conditions,:conditions_met?
+    def conditions_met?(page)
+      if @map_id==37 && BS2CoopSolo::EVENTS.has_key?([@map_id,id]) && defined?(BS2Progress) && BS2Progress.saving_blocked?
+        tier=BS2CoopSolo.random_page_tier(page);s=BS2CoopSolo.state
+        return s[:tier]==tier if tier && s && s[:role]==2 && s[:tier]>=0
+      end
+      bs2_solo_orig_conditions(page)
+    end
     alias_method :bs2_solo_orig_start,:start
     def start(*args,&block)
       return if BS2CoopSolo.host_event_blocked?(self) || BS2CoopSolo.guest_event?(self)

@@ -15,9 +15,9 @@
 - 40 проверенных одноразовых находок на карте: один игрок подбирает предмет, оба получают одинаковую награду, находка исчезает у обоих, даже на разных картах. Подбор проверяется по координатам и исходным страницам игры; во время боя не поддерживается.
 - Отдельные кооперативные сохранения и переподключение. Проверена передача всех 1150 типов предметов, оружия и брони из базы установленной игры.
 
-- Отдельные бои на разных картах и на одной карте (когда хост начал первым, дистанция больше пяти клеток): 11 обычных встреч, реальный движок гостя и хоста, передача состояния и исключительный доступ к сумке и герою. Хост применяет результат после своего боя; гостевой бой при поражении возвращает героя на карту с 1 HP (не полный сюжетный сценарий гибели). Вступление хоста в локальный бой гостя пока не поддерживается.
+- Отдельные бои на разных картах и на одной карте (когда хост начал первым, дистанция больше пяти клеток): 32 проверенных события, включая 20 случайных встреч и специальный пустой отряд, реальный движок гостя и хоста, передача состояния и исключительный доступ к сумке и герою. Хост применяет результат после своего боя; гостевой бой при поражении возвращает героя на карту с 1 HP (не полный сюжетный сценарий гибели). Вступление хоста в локальный бой гостя пока не поддерживается.
 
-**118 автоматических тестов ядра успешно пройдены.** Подключение с двух физических ПК, полное прохождение всех квестов и стабильность длинного прохождения пока не подтверждены. Не используй ценные обычные сохранения. У обоих игроков должна быть одинаковая версия мода: сетевой протокол v2 несовместим с предыдущими версиями.
+**120 автоматических тестов ядра успешно пройдены.** Подключение с двух физических ПК, полное прохождение всех квестов и стабильность длинного прохождения пока не подтверждены. Не используй ценные обычные сохранения. У обоих игроков должна быть одинаковая версия мода: сетевой протокол v2 несовместим с предыдущими версиями.
 
 ### Установка (для опытных тестировщиков)
 1. Каждому игроку нужна своя законно приобретённая копия игры. Работай с **отдельной резервной копией**, а не оригиналом. В проект не входят файлы игры, сохранения, исполняемые файлы или сам загрузчик модов.
@@ -67,9 +67,9 @@ Unofficial experimental two-player cooperative mod for Black Souls II (Windows /
 - 40 reviewed one-time map pickups: one player interacts, both receive the fixed reward and the object is consumed, including on separate maps. Original page and coordinates are validated; pickups during battle are not supported.
 - Separate co-op checkpoints and reconnect support. Tested with all 1,150 item/weapon/armor IDs in the installed game.
 
-- Experimental independent battles across maps and on the same map (host starts first, guest beyond five tiles): 11 reviewed simple encounters, real game engines, exclusive guest character/inventory handoff. The host applies the result after its own battle; defeat returns the guest to the map with 1 HP (not the full original story death sequence). Joining a guest-owned native battle is not yet supported.
+- Experimental independent battles across maps and on the same map (host starts first, guest beyond five tiles): 32 reviewed battle events, including 20 randomized encounters and one special empty troop, real game engines, exclusive guest character/inventory handoff. The host applies the result after its own battle; defeat returns the guest to the map with 1 HP (not the full original story death sequence). Joining a guest-owned native battle is not yet supported.
 
-**118 automated tests passed for the core.** A separate physical-PC multiplayer session, complete story/quest coverage and long-campaign stability are not verified. Do not use a valuable ordinary save. Both players must use the same release; protocol v2 is incompatible with older versions.
+**120 automated tests passed for the core.** A separate physical-PC multiplayer session, complete story/quest coverage and long-campaign stability are not verified. Do not use a valuable ordinary save. Both players must use the same release; protocol v2 is incompatible with older versions.
 
 ### Installation (advanced testers only)
 1. Each player needs their own legitimately acquired game copy. Work on a **separate backup copy**, not the original. This project contains no game assets, saves, executable, or loader binary.

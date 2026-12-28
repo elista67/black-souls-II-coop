@@ -60,6 +60,7 @@ class Session:
 
     def command(self, player, msg):
         kind=msg['type']
+        if kind=='solo_context':return self.solo.context(player.slot,msg)
         if kind=='solo_request':return self.solo.request(player.slot,msg,self)
         if kind=='solo_approve':return self.solo.approve(player.slot,msg,self)
         if kind=='solo_finish':return self.solo.finish(player.slot,msg,self)

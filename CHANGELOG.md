@@ -4,6 +4,11 @@
 
 ## Русский
 
+### v0.31-alpha
+- Независимые бои расширены с 11 до всех 32 ранее проверенных боевых событий. 20 случайных встреч на карте 37 выбирают штатную группу врагов в зависимости от условий хоста, не перезаписывая сюжетные переменные и переключатели гостя.
+- В реальном движке подтверждены победа в первой случайной группе, побег во второй и специальное событие карты 29, которое штатно сбрасывает скрытность и завершается без награды.
+- Ограничения на вступление хоста в отдельный бой гостя и полноценный сценарий гибели пока сохраняются. 120 автоматических тестов.
+
 ### v0.30-alpha
 - Когда хост уже сражается, гость может начать другой проверенный бой на той же карте дальше пяти клеток. На расстоянии до пяти сохраняется совместное вступление; один и тот же противник не запускается в двух боях, даже при различии координат у клиентов.
 - Отдельная метка `GUEST BATTLE` у хоста показывает текущий бой гостя. Вступление хоста в локальный бой гостя и обратный порядок двух самостоятельных боев на одной карте ещё в разработке.
@@ -54,6 +59,11 @@
 ---
 
 ## English
+
+### v0.31-alpha
+- Independent battles expanded from 11 to all 32 previously reviewed battle events. Twenty randomized encounters on map 37 select the original enemy group according to the host's encounter conditions, without overwriting the guest's story variables or switches.
+- Real-engine victory in the first enemy group, escape in the second, and the special map 29 encounter (original stealth reset and empty battle with no reward) verified.
+- Host joining a guest-native fight and the full original defeat sequence remain in development. 120 automated tests.
 
 ### v0.30-alpha
 - While the host is already fighting, the guest can start a different reviewed encounter on the same map more than five tiles away. Within five tiles, the existing co-op join remains; the same enemy cannot be leased into two fights even if client coordinates differ.

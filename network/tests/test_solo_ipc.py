@@ -17,4 +17,4 @@ class SoloIPCTests(unittest.TestCase):
             p.write_bytes(b'X'*65537);self.assertIsNone(read_solo_command(p))
     def test_status_grammar(self):
         row=encode_solo('online',2,{'lease':{'phase':'active','id':1,'map_id':51,'event_id':13,'troop':1,'bag_revision':2,'character_revision':3,'battle_result':-1}})
-        self.assertEqual(row,'BS2SOLO1\tonline\t2\tactive\t1\t51\t13\t1\t2\t3\t-1\t0\tnone\n')
+        self.assertEqual(row,'BS2SOLO1\tonline\t2\tactive\t1\t51\t13\t1\t2\t3\t-1\t0\tnone\t-1\n')

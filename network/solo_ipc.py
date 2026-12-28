@@ -32,4 +32,4 @@ def read_solo_command(path):
 def encode_solo(status,slot,data=None):
     data=data or {};r=data.get('lease') if status=='online' else None;last=data.get('result') or {}
     fields=[r[k] for k in ('phase','id','map_id','event_id','troop','bag_revision','character_revision','battle_result')] if r else ['idle',0,0,0,0,0,0,-1]
-    return '\t'.join(map(str,['BS2SOLO1',status,slot]+fields+[last.get('id',0),last.get('outcome','none')]))+'\n'
+    return '\t'.join(map(str,['BS2SOLO1',status,slot]+fields+[last.get('id',0),last.get('outcome','none'),data.get('tier',-1) if status=='online' else -1]))+'\n'
