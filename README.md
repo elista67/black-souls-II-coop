@@ -1,5 +1,9 @@
 # Black Souls II Co-op
 
+**Мод бесплатный.** Буду рад любой поддержке развития проекта: [Boosty elista](https://boosty.to/elista). Новости и обновления также публикуются там.
+
+**The mod is free.** Voluntary support and development updates: [Boosty elista](https://boosty.to/elista).
+
 **v0.39-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
