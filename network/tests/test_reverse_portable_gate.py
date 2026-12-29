@@ -48,11 +48,12 @@ class ReversePortableGateTests(unittest.TestCase):
                 work=root/(role+'-work')
                 inherited={'BS2_REVERSE_JOIN_PRIVATE':'1','BS2_REVERSE_UNRECOGNIZED_PRIVATE':'1',
                            'BS2_COOP_RESUME_GENERATION':'stale','BS2_COOP_CHECKPOINT_DIR':'stale',
+                           'BS2_COOP_RESUME_ENGINE_SHA256':'stale','BS2_COOP_RESUME_ENGINE_SIZE':'stale',
                            'BS2_COOP_AUTO_JOIN':'1'}
                 with patch.dict(os.environ,inherited),patch.object(ps,'digest_file',return_value=ps.EXPECTED_PATCHED):
                     _,_,ipc,env,normal=ps.prepare(game,work,role,False)
                     self.assertFalse(any(k.startswith('BS2_REVERSE_') and k.endswith('_PRIVATE') for k in env))
-                    for key in ('BS2_COOP_RESUME_GENERATION','BS2_COOP_CHECKPOINT_DIR','BS2_COOP_AUTO_JOIN'):
+                    for key in ('BS2_COOP_RESUME_GENERATION','BS2_COOP_RESUME_ENGINE_SHA256','BS2_COOP_RESUME_ENGINE_SIZE','BS2_COOP_CHECKPOINT_DIR','BS2_COOP_AUTO_JOIN'):
                         self.assertNotIn(key,env)
                     self.assertEqual(normal,hashlib.sha256(ps.BUILD_TAG+b':'+ps.EXPECTED_PATCHED.encode('ascii')).hexdigest())
                     with self.assertRaisesRegex(ValueError,'required '+role+' mod missing'):

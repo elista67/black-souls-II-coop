@@ -4,6 +4,12 @@
 
 ## Русский
 
+### v0.41-alpha
+- Диагностика подключения в запускаторе: read-only проверка архива игры, необходимых модулей для выбранной роли/режима, метаданных установщика и точных хэшей скриптов. Гость может явно запросить одну TCP-проверку выбранного частного числового IP и порта; без входа, пароля, токена и игрового слота. Ответ порта не доказывает вход в игру. Результат и сообщения известных отказов не выводят секреты или адреса в отчёт. Мод не сканирует сеть и не меняет брандмауэр.
+- Хост может выбирать проверенный кооп-сейв с датой, картой и X/Y в запускаторе, подтверждая конкретное поколение; точный ручной ID сохранён. Связанные файлы .json/.tsv/.rvdata2 проверяются до запуска, а при нативной загрузке размер и SHA-256 проверяются до Marshal. В контролируемых нативных сценариях подтверждены точное восстановление у обоих клиентов и отказ для повреждённого, отсутствующего и неверного по размеру файла. Автосохранение пока не реализовано.
+- Через настоящий запуск `Start-Coop.cmd` подтверждены диагностика, выбор конкретного кооп-сейва и отмена выбора.
+- Автоматические тесты: 323 пройдены, 1 пропущен (всего 324), без ошибок; Windows не разрешила создание символической ссылки для одного теста. Полную кампанию, длительную сетевую сессию на двух физических ПК и остальные экспериментальные встречи ещё предстоит проверить.
+
 ### v0.40-alpha
 - Экспериментальный бой, начатый гостем: хост может вступить в уже начатое гостем сражение в двух проверенных встречах карты 51 (события 13/14). Нативный движок гостя ведёт бой, раздельные сумки, души и случайный лут сохраняются. Режим выключен по умолчанию, включается отдельно у обоих игроков.
 - Раздельный побег подтверждён в игре. Экспериментальный набор команд ограничен атакой/защитой, навыками №14/15/25/33/34 и предметом №1. Не все навыки, предметы и встречи поддерживаются.
@@ -102,6 +108,12 @@
 ---
 
 ## English
+
+### v0.41-alpha
+- Launcher connection diagnostics: read-only game archive, required role/mode modules, installer metadata and exact script hash checks. The guest may explicitly request one TCP check of a selected private numeric host IP and port, with no login, password, token or gameplay slot. TCP acceptance does not prove game login. Diagnostic results and known refusal messages do not expose secrets or addresses in the report. No network scans or firewall changes.
+- The host can choose a verified co-op checkpoint by date, map and X/Y in the launcher and confirm the exact generation; exact manual ID entry remains available. Related .json/.tsv/.rvdata2 files are validated before start, and native load checks save size and SHA-256 before Marshal. Controlled native scenarios verified exact restoration for both clients and rejection of damaged, missing and wrong-size files. Autosave is not implemented yet.
+- The actual `Start-Coop.cmd` entry point was verified for diagnostics, exact checkpoint selection and cancellation.
+- Automated tests: 323 passed, 1 skipped (324 total), no failures/errors; Windows symlink creation permission was unavailable for one test. Full campaign coverage, long sessions on two physical PCs and additional experimental encounters remain unverified.
 
 ### v0.40-alpha
 - Experimental guest-started battle: the host can join a fight already started by the guest in two reviewed map 51 encounters (events 13/14). The guest's native engine owns the battle; inventories, souls and randomized loot remain separate. Off by default; both players must explicitly enable it.

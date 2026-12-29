@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 from pathlib import Path
 from protocol import integer
@@ -15,16 +16,49 @@ MAX_ENGINE=16*1024*1024
 MAX_META=128*1024
 
 class CheckpointError(ValueError):pass
+class CheckpointVersionError(CheckpointError):pass
+class CheckpointPathError(CheckpointError):pass
+
+def reject_reparse(path):
+    """Reject symlinks/junctions, including a dangling or internal link."""
+    try:info=Path(path).lstat()
+    except FileNotFoundError:return
+    if (stat.S_ISLNK(info.st_mode) or getattr(info,'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',0) or
+            (stat.S_ISREG(info.st_mode) and getattr(info,'st_nlink',1)>1)):
+        raise CheckpointPathError('unsafe checkpoint path')
+
+def checkpoint_local_drive(anchor):
+    if os.name!='nt':return True
+    # The same documented Windows drive-type query as connection diagnostics;
+    # never inspect contents of a mapped remote or unavailable drive.
+    import ctypes
+    query=ctypes.WinDLL('kernel32',use_last_error=True).GetDriveTypeW
+    query.argtypes=(ctypes.c_wchar_p,);query.restype=ctypes.c_uint
+    return query(anchor) in (2,3,5,6)
+
+def checkpoint_local_path(value):
+    """Check lexical path components before resolving; never follow UNC or reparse links."""
+    raw=Path(os.path.abspath(os.fspath(value)))
+    if raw.drive.startswith('\\\\'):raise CheckpointPathError('unsafe checkpoint path')
+    if not checkpoint_local_drive(raw.anchor):raise CheckpointPathError('unsafe checkpoint path')
+    for component in (*reversed(raw.parents),raw):reject_reparse(component)
+    return raw.resolve()
 
 class CheckpointRepository:
-    def __init__(self,root,rules):
-        self.root=Path(root).resolve()
+    def __init__(self,root,rules,*,create=True):
+        self.root=checkpoint_local_path(root)
         self.rules=ProgressStore(rules).rules
-        self.root.mkdir(parents=True,exist_ok=True)
+        self.read_only=not create
+        if self.root.exists() and not self.root.is_dir():raise CheckpointPathError('checkpoint repository is not a directory')
+        if create:self.root.mkdir(parents=True,exist_ok=True)
     def path(self,gen,suffix):
         if not isinstance(gen,str) or not GEN.fullmatch(gen):raise CheckpointError('invalid generation')
+        if suffix not in ('.json','.tsv','.rvdata2'):raise CheckpointPathError('invalid checkpoint member')
+        if checkpoint_local_path(self.root)!=self.root:raise CheckpointPathError('checkpoint repository changed')
         p=self.root/(gen+suffix)
-        if p.resolve().parent!=self.root:raise CheckpointError('checkpoint outside repository')
+        reject_reparse(p)
+        if p.resolve().parent!=self.root:raise CheckpointPathError('checkpoint outside repository')
+        if p.exists() and not p.is_file():raise CheckpointPathError('checkpoint member is not a regular file')
         return p
     def read_meta(self,gen,allow_legacy=False):
         try:
@@ -80,6 +114,7 @@ class CheckpointRepository:
             return h.hexdigest(),n
         except OSError as e:raise CheckpointError('engine file unreadable') from e
     def commit(self,gen):
+        if self.read_only:raise CheckpointError('read-only checkpoint repository')
         meta=self.read_meta(gen);digest,size=self.digest(gen)
         value={'schema':1,'generation':gen,'engine_sha256':digest,'engine_size':size,**meta}
         final=self.path(gen,'.json')
@@ -101,6 +136,8 @@ class CheckpointRepository:
             with self.path(gen,'.json').open('rb') as f:raw=f.read(MAX_META+1)
             if len(raw)>MAX_META:raise CheckpointError('manifest too large')
             value=json.loads(raw)
+            if isinstance(value,dict) and type(value.get('schema')) is int and value['schema']!=1:
+                raise CheckpointVersionError('unsupported checkpoint version')
             meta=self.read_meta(gen,allow_legacy=True);digest,size=self.digest(gen)
             expected={'schema':1,'generation':gen,'engine_sha256':digest,'engine_size':size,**meta}
             if type(value.get('schema')) is not int or value!=expected:raise CheckpointError('checkpoint integrity mismatch')

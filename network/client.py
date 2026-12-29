@@ -2,7 +2,8 @@
 import argparse
 import asyncio
 import secrets
-from protocol import VERSION, MAX_FRAME, ProtocolError, receive, send
+from protocol import VERSION, MAX_FRAME, ProtocolError, receive, send, integer
+from connection_errors import ConnectionFailure, join_error_code, tcp_error_code
 
 class Client:
     def __init__(self):
@@ -12,7 +13,10 @@ class Client:
         self.snapshot = None
 
     async def connect(self, host, port, name, password='', resume=None, build_id=None):
-        self.reader, self.writer = await asyncio.wait_for(asyncio.open_connection(host, port, limit=MAX_FRAME), 5)
+        try:
+            self.reader, self.writer = await asyncio.wait_for(asyncio.open_connection(host, port, limit=MAX_FRAME), 5)
+        except (OSError, TimeoutError) as exc:
+            raise ConnectionFailure(tcp_error_code(exc)) from None
         try:
             message = {'type':'hello', 'version':VERSION, 'name':name, 'password':password}
             if build_id is not None:message['build_id']=build_id
@@ -20,10 +24,29 @@ class Client:
                 message['resume'] = resume
             await send(self.writer, message)
             response = await asyncio.wait_for(receive(self.reader), 5)
-            if not response or response['type'] != 'welcome':
-                raise ProtocolError((response or {}).get('reason','connection refused'))
+            if response is None:
+                raise ConnectionFailure('game-disconnected')
+            if response['type'] != 'welcome':
+                raise ConnectionFailure(join_error_code(response))
+            if (set(response) != {'type','id','resume','next_seq'} or
+                not integer(response['id'],1,2) or type(response['resume']) is not str or
+                not 16 <= len(response['resume']) <= 128 or
+                not integer(response['next_seq'],0,2**53)):
+                raise ConnectionFailure('game-response-invalid')
             self.id, self.token, self.seq = response['id'], response['resume'], response['next_seq']
             return response
+        except ConnectionFailure:
+            await self.close()
+            raise
+        except TimeoutError:
+            await self.close()
+            raise ConnectionFailure('game-handshake-timeout') from None
+        except OSError:
+            await self.close()
+            raise ConnectionFailure('game-disconnected') from None
+        except ProtocolError:
+            await self.close()
+            raise ConnectionFailure('game-response-invalid') from None
         except BaseException:
             await self.close()
             raise

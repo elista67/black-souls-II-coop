@@ -6,7 +6,7 @@
 
 ### 1. Подготовь игру
 
-- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.40-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
+- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.41-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
 - Сделай отдельную копию своей игры, чтобы оригинал и сохранения остались нетронутыми.
 - Установи [загрузчик модов Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 в эту копию игры.
 - Если на компьютере нет Python, установи его. Для тестов использовался Python 3.14.
@@ -19,13 +19,15 @@
 
 1. Выбери роль: `1` — хост, `2` — гость.
 2. Введи или вставь путь к папке игры.
-3. Выбери `1` для установки/обновления или `2` для запуска уже установленного мода.
+3. Выбери `1` для установки/обновления или `2` для запуска уже установленного мода. Если нужно только проверить файлы и подключение, выбери `3` — диагностика.
 4. Подтверди, что игра закрыта. Если выбрал установку, после неё можно сразу запустить игру.
 5. Введи частный IP хоста, имя и одинаковый пароль сессии. Пароль виден при вводе — не показывай его посторонним. Папку данных можно оставить автоматической (просто нажми Enter).
 
 **Экспериментальный бой гостя (включить у обоих)** — точное название дополнительного переключателя в графическом запускаторе. В консоли на вопрос «Экспериментальный бой, начатый гостем» оба игрока отвечают `y`, либо оба оставляют `n`/Enter для обычного режима. Настройка выключена по умолчанию; она должна совпадать у обоих игроков. Не меняй её посреди сессии.
 
 Хост запускается первым. Гость подключается после него. Если нужна подробная ручная установка или проверка загрузчика, открой дополнительные шаги ниже.
+
+**Диагностика подключения.** В консоли выбери действие `3`, в графическом запускаторе — кнопку «Диагностика подключения / Connection diagnostics». Проверка читает только выбранные локальные файлы игры/мода: архив, необходимые скрипты, сведения установщика и, при наличии подходящих сведений, точные хэши модулей. Не устанавливает и не запускает игру. Для гостя можно отдельно согласиться проверить **один** указанный частный IP хоста и игровой порт (в запускаторе 38765). Если сетевая проверка не нужна, ответь `n`/Enter или «Нет». Пароль не нужен; не выполняется вход в сессию и не занимается место игрока. Ответ TCP-порта не гарантирует, что это наш мод, совпадают версии/режимы или разрешён вход. Если адрес не отвечает, проверь хоста и доверенную сеть/VPN; причина точно не установлена. Для хоста доступны локальные проверки. Не открывай порт публично, не отключай защиту.
 
 <details>
 <summary>Дополнительная инструкция с командами</summary>
@@ -85,7 +87,8 @@ python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\
 ### 4. Сохранение и обновление
 
 - Хост нажимает F5, чтобы создать отдельное кооп-сохранение, только после завершения боя и синхронизации состояния. Обычные сейвы при этом не заменяются. В экспериментальном режиме F5 во время активного боя отклоняется; создание сохранения после боя проверено, в контролируемом нативном тесте после перезапуска точно восстановлены раздельные сумки и состояние персонажей хоста и гостя без повторной выдачи награды.
-- Для загрузки кооп-сейва хост добавляет к команде запуска `--resume-checkpoint` и имя сохранения из папки `checkpoints`.
+- Хост выбирает сохранение при запуске: «Новая сессия / New session» или проверенный кооп-сейв с датой, номером карты и координатами X/Y. В консоли выбери номер строки (Enter/0 — новая сессия, N/P — следующая/предыдущая страница, R — обновить, M — ручной ввод ID, Q — отмена). В графическом запускаторе поле «Кооп-сейв / Checkpoint», кнопки «Список / List» и «Ещё / More». Ручной ввод точного имени `coop-...` остался. Подтверди «Загрузить именно это сохранение?». Гость сейв отдельно не выбирает.
+- При ручном запуске хост по-прежнему может добавить `--resume-checkpoint` и точное имя из папки `checkpoints`. Меню проверяет три файла (`.json`, `.tsv`, `.rvdata2`) и их согласованность. Перед нативной загрузкой проверяются размер и SHA-256 файла сохранения; если сохранение изменилось или повреждено, оно не загружается. Используй только собственные доверенные сейвы; хэш подтверждает целостность, а не происхождение. Автосохранения пока нет.
 - Если гость вышел, а хост ещё в игре, гость может попробовать заново запустить команду с `--reconnect`.
 - При обновлении мода для той же роли сначала закрой игру и добавь к команде установки `--update`. Не смешивай моды хоста и гостя в одной папке.
 
@@ -97,7 +100,7 @@ python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\
 
 ### 1. Prepare the game
 
-- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.40-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
+- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.41-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
 - Make a separate copy of your own game to protect the original and your saves.
 - Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 in that game copy.
 - If you do not have Python installed, install it. Python 3.14 was used for testing.
@@ -110,13 +113,15 @@ Double-click `Start-Coop.cmd` in the extracted mod folder. It asks a few simple 
 
 1. Choose role: `1` host, `2` guest.
 2. Enter or paste your game folder path.
-3. Choose `1` to install/update or `2` to start an installed mod.
+3. Choose `1` to install/update or `2` to start an installed mod. Choose `3` for diagnostics only.
 4. Confirm the game is closed. After installation, you can start immediately.
 5. Enter the private host IP, player name, and matching session password. The password is visible as you type; keep it private. Leave the work folder blank for the automatic location.
 
 **Experimental guest-start battle (both players)** is the exact label of the extra checkbox in the graphical launcher. In the console, both players answer `y` to “Experimental guest-started battle” or both leave `n`/Enter for normal mode. This option is off by default and must match on both peers. Do not change it mid-session.
 
 The host starts first; the guest joins afterwards. If you need a manual install or loader-order check, expand the advanced steps below.
+
+**Connection diagnostics.** Choose console action `3`, or the “Диагностика подключения / Connection diagnostics” button. This reads selected local game/mod files only: game archive, required scripts, installer metadata and, when suitable metadata is available, exact module hashes. It does not install or launch the game. The guest may separately opt in to a TCP check for **one** selected private host IP and game port (launcher port 38765). Choose `n`/Enter or No for local checks only. No password, game login or player slot is used. TCP acceptance does not prove that the endpoint is this mod, modes/builds match or login is allowed. If the check fails, check the host and trusted private LAN/VPN; the exact cause is unknown. Host diagnostics are local only. Do not expose the port publicly or disable protections.
 
 <details>
 <summary>Advanced command-line guide</summary>
@@ -176,7 +181,8 @@ If the host starts a fight and the guest is within 5 tiles, the guest joins auto
 ### 4. Saving and updating
 
 - The host presses F5 to save a separate co-op checkpoint only after the fight and state synchronization are complete. Ordinary saves are not overwritten. In experimental mode F5 is rejected during the active fight; a post-battle checkpoint commit has been verified, while a controlled native restart test restored both separate inventories and character states exactly, without duplicate rewards.
-- To resume, add `--resume-checkpoint` and the checkpoint name from the `checkpoints` folder to the host launch command.
+- The host selects a save at startup: New session or a verified checkpoint showing date, map number and X/Y coordinates. In the console select a numbered row (Enter/0 = new session, N/P = next/previous page, R = refresh, M = manual ID, Q = cancel). In the graphical launcher use the Checkpoint field, List and More buttons. Manual entry of an exact `coop-...` ID remains available. Confirm “Resume this exact save?”. The guest does not select a separate save.
+- The host can still append `--resume-checkpoint` and the exact ID from the `checkpoints` folder to a manual launch. The picker validates three related files (`.json`, `.tsv`, `.rvdata2`) and their consistency. Native load checks save size and SHA-256 first; a changed or damaged save is rejected. Use only your own trusted saves; a hash verifies integrity, not origin. Autosave is not implemented yet.
 - If the guest leaves while the host is still playing, the guest can try starting again with `--reconnect`.
 - To update the mod for the same role, close the game and add `--update` to the install command. Do not mix host and guest mods in one game copy.
 

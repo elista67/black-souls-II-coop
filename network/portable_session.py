@@ -6,13 +6,15 @@ entered locally, not put on the command line. Each player owns a game copy.
 import argparse,asyncio,getpass,hashlib,ipaddress,os,subprocess
 from pathlib import Path
 from bridge import run_bridge,write_atomic
-from checkpoint_repo import CheckpointRepository
+from checkpoint_repo import CheckpointRepository,CheckpointError,CheckpointPathError,checkpoint_local_path
+from checkpoint_picker import verify_checkpoint_choice,manifest_fingerprint,CheckpointSelectionError
 from story_event_rules import ALL_EVENT_RULES
 from story_progress_rules import STORY_RULES
 from process_guard import guard_game
 from protocol import MAX_FRAME
+from connection_errors import ConnectionFailure, bind_error_code
 from server import Session
-BUILD_TAG=b'BS2-coop-v0.40-alpha'
+BUILD_TAG=b'BS2-coop-v0.41-alpha'
 REVERSE_BUILD_TAG=b':reverse-alpha-checkpoint-v1'
 # Explicit private experiment only; ordinary launch stays unchanged.
 REVERSE_ENV=('JOIN','ACTION','PARITY','ESCAPE','DEATH','PARTIAL','OWNER_ESCAPE',
@@ -42,14 +44,18 @@ def game_fingerprint(folder,reverse_alpha=False):
     if backup.exists() and digest_file(backup)!=EXPECTED_ORIGINAL:
         raise ValueError('original archive backup does not match supported build')
     return hashlib.sha256(BUILD_TAG+(REVERSE_BUILD_TAG if reverse_alpha else b'')+b':'+EXPECTED_PATCHED.encode('ascii')).hexdigest()
-def prepare(folder,work,role,reverse_alpha=False):
-    folder=Path(folder).resolve();work=Path(work).resolve()
-    if not (folder/'Game.exe').is_file():raise ValueError('Game.exe missing')
+def required_role_modules(role,reverse_alpha=False):
+    """Exact existing launch requirements, shared with read-only diagnostics."""
+    if role not in ('host','guest'):raise ValueError('invalid role')
     required=['bs2_coop_probe','bs2_coop_event_interaction','bs2_coop_shared_event','bs2_coop_avatar','bs2_coop_map','bs2_coop_guest_inventory','bs2_coop_dialogue','bs2_coop_guest_character','bs2_coop_solo']
     required+=['bs2_coop_host_attack','bs2_coop_guest_slot','bs2_coop_checkpoint'] if role=='host' else ['bs2_coop_native_preview','bs2_coop_follow_host']
     if reverse_alpha:
         required+=['bs2_coop_reverse_host_join','bs2_coop_reverse_wire','bs2_coop_reverse_preview'] if role=='host' else ['bs2_coop_reverse_owner','bs2_coop_reverse_departed_map']
-    for name in required:
+    return tuple(required)
+def prepare(folder,work,role,reverse_alpha=False):
+    folder=Path(folder).resolve();work=Path(work).resolve()
+    if not (folder/'Game.exe').is_file():raise ValueError('Game.exe missing')
+    for name in required_role_modules(role,reverse_alpha):
         if not (folder/'Mods'/name/'main.rb').is_file():raise ValueError('required '+role+' mod missing: '+name)
     fingerprint=game_fingerprint(folder,reverse_alpha)
     ipc=folder/'Mods'/'bs2_coop_probe'
@@ -71,7 +77,7 @@ def prepare(folder,work,role,reverse_alpha=False):
     for p in (temp,profile,appdata,local):p.mkdir(parents=True,exist_ok=True)
     env=os.environ.copy()
     # These are role/selection specific, never implicit from a previous launch.
-    for key in ("BS2_COOP_RESUME_GENERATION","BS2_COOP_CHECKPOINT_DIR","BS2_COOP_AUTO_JOIN"):
+    for key in ("BS2_COOP_RESUME_GENERATION","BS2_COOP_RESUME_ENGINE_SHA256","BS2_COOP_RESUME_ENGINE_SIZE","BS2_COOP_CHECKPOINT_DIR","BS2_COOP_AUTO_JOIN"):
         env.pop(key,None)
     for key in list(env):
         if key.startswith('BS2_REVERSE_') and key.endswith('_PRIVATE'):env.pop(key,None)
@@ -84,19 +90,37 @@ def prepare(folder,work,role,reverse_alpha=False):
 async def host(args,password):
     addr=trusted_address(args.address)
     reverse_alpha=getattr(args,'reverse_alpha',False)
-    folder,work,ipc,env,build=prepare(args.game,args.work,'host',reverse_alpha)
+    selected=None
+    try:work_path=checkpoint_local_path(args.work)
+    except CheckpointPathError as exc:raise CheckpointSelectionError('unsafe') from exc
+    if args.resume_checkpoint:
+        game_path=Path(args.game).resolve()
+        if work_path==game_path or game_path in work_path.parents:raise ValueError('Use a separate work folder / Выбери отдельную папку коопа')
+        # Do not clear IPC or create profiles before verifying a selected save.
+        selected=verify_checkpoint_choice(work_path,args.resume_checkpoint,getattr(args,'checkpoint_fingerprint',None))
+    folder,work,ipc,env,build=prepare(args.game,work_path,'host',reverse_alpha)
     repo=CheckpointRepository(work/'checkpoints',STORY_RULES)
     s=Session(password,progress_rules=STORY_RULES,event_rules=ALL_EVENT_RULES,build_id=build,
               reverse_parity=reverse_alpha,reverse_partial_death=reverse_alpha,
               reverse_owner_escape=reverse_alpha,reverse_strict_skill=reverse_alpha,
               reverse_item1=reverse_alpha,reverse_owner_terminal=reverse_alpha,reverse_enabled=reverse_alpha)
     env['BS2_COOP_CHECKPOINT_DIR']=str(repo.root)
-    if args.resume_checkpoint:
-        checkpoint=repo.seed(s.progress,args.resume_checkpoint)
+    if selected:
+        # Re-read complete committed data before starting any listener or game.
+        try:checkpoint=repo.seed(s.progress,selected.generation)
+        except (CheckpointError,OSError) as exc:raise CheckpointSelectionError('changed') from exc
+        if manifest_fingerprint(checkpoint)!=selected.fingerprint:raise CheckpointSelectionError('changed')
         if checkpoint.get('guest_bag') is not None:s.guest_bag.seed(checkpoint['guest_bag'])
         if checkpoint.get('guest_character') is not None:s.guest_character.seed(checkpoint['guest_character'])
-        env['BS2_COOP_RESUME_GENERATION']=args.resume_checkpoint
-    listener=await asyncio.start_server(s.handle,'127.0.0.1',args.port,limit=MAX_FRAME)
+        env['BS2_COOP_RESUME_GENERATION']=selected.generation
+        # Native RGSS hashes the exact bounded bytes before Marshal.load.
+        env['BS2_COOP_RESUME_ENGINE_SHA256']=checkpoint['engine_sha256']
+        env['BS2_COOP_RESUME_ENGINE_SIZE']=str(checkpoint['engine_size'])
+    try:
+        listener=await asyncio.start_server(s.handle,'127.0.0.1',args.port,limit=MAX_FRAME)
+    except OSError as exc:
+        await s.close()
+        raise ConnectionFailure(bind_error_code(exc)) from None
     port=listener.sockets[0].getsockname()[1]
     lan=None;task=None
     try:
@@ -105,7 +129,10 @@ async def host(args,password):
         task=asyncio.create_task(run_bridge('127.0.0.1',port,args.name,ipc,password=password,ready=ready,progress_enabled=True,event_enabled=True,checkpoint_repo=repo,build_id=build,resume_token_file=work/'host-token.txt',bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True,checkpoint_commit=s.commit_local_checkpoint if reverse_alpha else None,**reverse_bridge_options(reverse_alpha)))
         await asyncio.wait_for(ready.wait(),5)
         if str(addr)!='127.0.0.1':
-            lan=await asyncio.start_server(s.handle,str(addr),port,limit=MAX_FRAME)
+            try:
+                lan=await asyncio.start_server(s.handle,str(addr),port,limit=MAX_FRAME)
+            except OSError as exc:
+                raise ConnectionFailure(bind_error_code(exc)) from None
         print(f'Host ready: {addr}:{port}. Use only trusted LAN/VPN; do not port-forward.',flush=True)
         proc=subprocess.Popen([str(folder/'Game.exe')],cwd=folder,env=env)
         await guard_game(proc,task)
@@ -114,6 +141,7 @@ async def host(args,password):
         if lan:lan.close();await lan.wait_closed()
         listener.close();await listener.wait_closed();await s.close()
 async def guest(args,password):
+    if getattr(args,'resume_checkpoint',None):raise ValueError('Only host can resume a checkpoint / Только хост загружает сохранение')
     addr=trusted_address(args.address)
     reverse_alpha=getattr(args,'reverse_alpha',False)
     folder,work,ipc,env,build=prepare(args.game,args.work,'guest',reverse_alpha)

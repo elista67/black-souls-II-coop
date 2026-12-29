@@ -102,6 +102,72 @@ module BS2CoopCheckpoint
     nil
   end
   def self.resume_loaded?; !!@resume_loaded; end
+  def self.windows_functions
+    raise 'Win32API unavailable' unless defined?(Win32API)
+    # Use the Windows system directory rather than the game's DLL search path.
+    system_dir=Win32API.new('kernel32','GetSystemDirectoryA','pl','l')
+    out="\0"*32768;n=system_dir.call(out,out.bytesize)
+    raise 'cannot locate Windows system directory' unless n>0 && n<out.bytesize
+    dll=File.join(out[0,n],'advapi32.dll')
+    raise 'system crypto library unavailable' unless File.file?(dll)
+    {
+      :acquire=>Win32API.new(dll,'CryptAcquireContextA','pllll','i'),
+      :create=>Win32API.new(dll,'CryptCreateHash','llllp','i'),
+      :data=>Win32API.new(dll,'CryptHashData','lpll','i'),
+      :result=>Win32API.new(dll,'CryptGetHashParam','llppl','i'),
+      :destroy=>Win32API.new(dll,'CryptDestroyHash','l','i'),
+      :release=>Win32API.new(dll,'CryptReleaseContext','ll','i')
+    }
+  end
+  def self.windows_sha256(bytes,api)
+    provider=0;hash=0
+    provbuf=[0].pack('V');hashbuf=[0].pack('V')
+    # PROV_RSA_AES=24, CRYPT_VERIFYCONTEXT|CRYPT_SILENT=0xF0000040,
+    # signed 32-bit bit pattern. No persisted provider key container.
+    raise 'CryptAcquireContextA failed' if api[:acquire].call(provbuf,0,0,24,-268435392)==0
+    provider=provbuf.unpack('l')[0]
+    raise 'invalid provider handle' if provider==0
+    # CALG_SHA_256=0x800c.
+    raise 'CryptCreateHash failed' if api[:create].call(provider,0x800c,0,0,hashbuf)==0
+    hash=hashbuf.unpack('l')[0]
+    raise 'invalid hash handle' if hash==0
+    raise 'CryptHashData failed' if !bytes.empty? && api[:data].call(hash,bytes,bytes.bytesize,0)==0
+    result="\0"*32;size=[32].pack('V')
+    # HP_HASHVAL=2, exactly 32 output bytes.
+    raise 'CryptGetHashParam failed' if api[:result].call(hash,2,result,size,0)==0
+    raise 'wrong SHA256 result size' unless size.unpack('V')[0]==32
+    result.unpack('H*')[0]
+  ensure
+    api[:destroy].call(hash) if api && hash && hash!=0
+    api[:release].call(provider,0) if api && provider && provider!=0
+  end
+  def self.pin_reject(reason)
+    log('CHECKPOINT_PIN_REJECTED',reason)
+    nil
+  end
+  def self.pinned_resume_bytes(path,gen)
+    digest=ENV['BS2_COOP_RESUME_ENGINE_SHA256'];size_text=ENV['BS2_COOP_RESUME_ENGINE_SIZE']
+    return pin_reject('missing_proof') unless ENV['BS2_COOP_RESUME_GENERATION']==gen && digest && size_text &&
+      digest=~/\A[0-9a-f]{64}\z/ && size_text=~/\A[1-9][0-9]{0,8}\z/
+    size=size_text.to_i
+    return pin_reject('invalid_size') unless (1..MAX_BYTES).include?(size)
+    info=File.lstat(path)
+    return pin_reject('unsafe_file') unless info.file? && !info.symlink? && info.nlink==1
+    # One bounded read. Hash the exact String later given to Marshal.load;
+    # never validate a path and then reopen possibly different file bytes.
+    raw=File.open(path,'rb'){|f|f.read(MAX_BYTES+1)}
+    return pin_reject('size_mismatch') unless raw && raw.bytesize==size
+    begin
+      actual=windows_sha256(raw,windows_functions)
+    rescue LoadError,StandardError
+      return pin_reject('verification_unavailable')
+    end
+    return pin_reject('digest_mismatch') unless actual==digest
+    log('CHECKPOINT_PIN_VERIFIED',gen,size)
+    raw
+  rescue IOError,SystemCallError
+    pin_reject('file_unavailable')
+  end
   def self.restore(gen)
     dir=directory
     return false unless dir && valid_generation?(gen)
@@ -109,9 +175,10 @@ module BS2CoopCheckpoint
     return false unless allowed
     return false if ENV['BS2_REVERSE_JOIN_PRIVATE']=='1' && !File.file?(File.join(dir,gen+'.json'))
     path=File.join(dir,gen+'.rvdata2')
-    return false unless File.file?(path) && File.size(path)>0 && File.size(path)<=MAX_BYTES
-    # Marshal only for our own local checkpoints, never network-provided blobs.
-    data=File.open(path,'rb'){|f|Marshal.load(f)}
+    bytes=pinned_resume_bytes(path,gen)
+    return false unless bytes
+    # Marshal only the same verified local checkpoint bytes, never network data.
+    data=Marshal.load(bytes)
     return false unless data.is_a?(Hash) && data[:magic]==MAGIC && data[:contents].is_a?(Hash)
     id=data[:guest_id];definition=data[:guest_definition]
     return false unless id.is_a?(Integer) && id>0 && id<=999999 && definition && definition.id==id
@@ -167,7 +234,7 @@ if defined?(DataManager) && DataManager.respond_to?(:init)
       result=bs2_checkpoint_orig_init(*args,&block)
       gen=ENV['BS2_COOP_RESUME_GENERATION']
       if gen && !gen.empty?
-        raise 'Cooperative checkpoint could not be restored; ordinary saves untouched' unless BS2CoopCheckpoint.restore(gen)
+        raise 'Не удалось проверить или загрузить кооп-сейв; обычные сохранения не затронуты / Cooperative checkpoint could not be verified or restored; ordinary saves untouched' unless BS2CoopCheckpoint.restore(gen)
         BS2CoopCheckpoint.instance_variable_set(:@resume_loaded,true)
       end
       result
