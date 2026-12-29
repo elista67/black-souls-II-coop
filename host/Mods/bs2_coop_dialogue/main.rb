@@ -174,6 +174,7 @@ module BS2CoopDialogue
     log('DIALOGUE_GUEST_ERROR',e.class,e.message)
   end
   def self.tick
+    return if (defined?(BS2CoopReversePreview) && BS2CoopReversePreview.active?) || (defined?(BS2CoopReverseHostJoin) && BS2CoopReverseHostJoin.busy?)
     return if defined?(BS2CoopHostDeath) && BS2CoopHostDeath.running?
     state=read_state
     if state

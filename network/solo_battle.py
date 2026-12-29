@@ -143,7 +143,11 @@ class SoloBattle:
         if type(msg.get('accepted')) is not bool:raise CommandError('invalid solo approval')
         if not msg['accepted'] or not self.allowed_troop(r['map_id'],r['event_id'],r['troop']) or self._separation_basis(session,r['map_id'])!=r['basis'] or not self._not_shared(session) or not integer(msg.get('bag_revision'),session.guest_bag.revision,session.guest_bag.revision) or not integer(msg.get('character_revision'),session.guest_character.revision,session.guest_character.revision) or session.progress.values.get(self.flag()) is True:
             self._clear('cancelled');return True
-        r.update(phase='active',bag_revision=session.guest_bag.revision,character_revision=session.guest_character.revision);return True
+        guest=session.players[2].pos
+        # Freeze the actual guest position at approval. Later reverse join
+        # uses this encounter origin, never the moving peer map marker.
+        origin=[r['map_id'],guest['x'],guest['y']]
+        r.update(phase='active',bag_revision=session.guest_bag.revision,character_revision=session.guest_character.revision,origin=origin);return True
     def finish(self,slot,msg,session):
         r=self._record(slot,msg,'active',2)
         result=msg.get('result')

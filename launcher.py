@@ -10,7 +10,8 @@ def clean_path(value):
     if not value:raise ValueError('Choose a game folder / Выбери папку игры')
     return Path(value).expanduser().resolve()
 
-def launch_plan(role,game,work,address,name,password,trusted=False,checkpoint='',reconnect=False):
+def launch_plan(role,game,work,address,name,password,trusted=False,checkpoint='',reconnect=False,reverse_alpha=False):
+    if type(reverse_alpha) is not bool:raise ValueError('Invalid experimental reverse mode')
     if role not in ('host','guest'):raise ValueError('Invalid role / Неверная роль')
     game=clean_path(game)
     if not (game/'Game.exe').is_file():raise ValueError('Game.exe not found / Game.exe не найден')
@@ -26,7 +27,7 @@ def launch_plan(role,game,work,address,name,password,trusted=False,checkpoint=''
         if role!='host' or not re.fullmatch(r'coop-[0-9]{14}-[0-9]{8}',checkpoint):raise ValueError('Invalid host checkpoint / Неверное сохранение хоста')
         if not (work/'checkpoints'/(checkpoint+'.json')).is_file():raise ValueError('Co-op checkpoint not found / Кооп-сейв не найден')
     if reconnect and role!='guest':raise ValueError('Only guest can reconnect / Переподключиться может только гость')
-    return argparse.Namespace(role=role,game=game,work=work,address=str(addr),port=38765,name=name, trusted_private_network=trusted,resume_checkpoint=checkpoint or None,reconnect=reconnect)
+    return argparse.Namespace(role=role,game=game,work=work,address=str(addr),port=38765,name=name, trusted_private_network=trusted,resume_checkpoint=checkpoint or None,reconnect=reconnect,reverse_alpha=reverse_alpha)
 
 def run_plan(plan,password):
     asyncio.run((host if plan.role=='host' else guest)(plan,password))
@@ -75,22 +76,23 @@ def console():
         return value
     checkpoint=ask_valid('Checkpoint name / Имя кооп-сейва (Enter = new / новая игра): ',checkpoint_name) if role=='host' else ''
     reconnect=role=='guest' and ask_choice('Reconnect? / Переподключение? (y/n): ',('y','n'))=='y'
+    reverse_alpha=ask_choice('Экспериментальный бой, начатый гостем / Experimental guest-started battle (y/n, default n; одинаково у обоих / same for both): ',('y','n',''))=='y'
     def password_value(value):
         if not addr.is_loopback and len(value)<12:raise ValueError('Пароль минимум 12 символов / Password must contain at least 12 characters')
         return value
     while True:
         try:password=password_value(input('Session password (visible) / Пароль сессии (видимый): '));break
         except ValueError as exc:print(str(exc)+' — попробуй ещё раз / try again.')
-    plan=launch_plan(role,game,work,str(addr),name,password,trusted,checkpoint,reconnect)
+    plan=launch_plan(role,game,work,str(addr),name,password,trusted,checkpoint,reconnect,reverse_alpha)
     run_plan(plan,password)
 
 
 def gui():
     import tkinter as tk
     from tkinter import ttk,filedialog,messagebox
-    root=tk.Tk();root.title('Black Souls II Co-op');root.geometry('680x520');root.minsize(630,480)
+    root=tk.Tk();root.title('Black Souls II Co-op');root.geometry('720x560');root.minsize(660,520)
     v={k:tk.StringVar(value=val) for k,val in {'role':'host','game':'','work':'','address':'127.0.0.1','name':'Player','password':'','checkpoint':''}.items()}
-    trusted=tk.BooleanVar(value=False);reconnect=tk.BooleanVar(value=False);closed=tk.BooleanVar(value=False);status=tk.StringVar(value='Выбери роль и папку игры / Choose role and game folder');running=False
+    trusted=tk.BooleanVar(value=False);reconnect=tk.BooleanVar(value=False);reverse_alpha=tk.BooleanVar(value=False);closed=tk.BooleanVar(value=False);status=tk.StringVar(value='Выбери роль и папку игры / Choose role and game folder');running=False
     frame=ttk.Frame(root,padding=18);frame.pack(fill='both',expand=True);frame.columnconfigure(1,weight=1)
     ttk.Label(frame,text='Black Souls II Co-op',font=('Segoe UI',18,'bold')).grid(row=0,column=0,columnspan=3,sticky='w',pady=(0,12))
     ttk.Label(frame,text='Роль / Role').grid(row=1,column=0,sticky='w',pady=4)
@@ -109,8 +111,9 @@ def gui():
     ttk.Checkbutton(frame,text='Игра закрыта / Game is closed',variable=closed).grid(row=8,column=0,columnspan=3,sticky='w',pady=4)
     ttk.Checkbutton(frame,text='Доверенная сеть или защищённый VPN / Private LAN or encrypted VPN',variable=trusted).grid(row=9,column=0,columnspan=3,sticky='w')
     ttk.Checkbutton(frame,text='Переподключить гостя / Reconnect guest',variable=reconnect).grid(row=10,column=0,columnspan=3,sticky='w')
-    ttk.Label(frame,text='IP 127.0.0.1 — только тест на одном ПК / Same-PC test only',foreground='#555').grid(row=11,column=0,columnspan=3,sticky='w',pady=4)
-    buttons=ttk.Frame(frame);buttons.grid(row=12,column=0,columnspan=3,sticky='ew',pady=13)
+    ttk.Checkbutton(frame,text='Экспериментальный бой гостя (включить у обоих) / Experimental guest-start battle (both players)',variable=reverse_alpha).grid(row=11,column=0,columnspan=3,sticky='w',pady=4)
+    ttk.Label(frame,text='IP 127.0.0.1 — только тест на одном ПК / Same-PC test only',foreground='#555').grid(row=12,column=0,columnspan=3,sticky='w',pady=4)
+    buttons=ttk.Frame(frame);buttons.grid(row=13,column=0,columnspan=3,sticky='ew',pady=13)
     def finish(message,error=False):
         nonlocal running
         running=False;status.set(message);install_btn.config(state='normal');start_btn.config(state='normal')
@@ -122,7 +125,7 @@ def gui():
         try:
             role=v['role'].get();game=clean_path(v['game'].get());password=v['password'].get()
             if action=='start':
-                plan=launch_plan(role,game,v['work'].get(),v['address'].get(),v['name'].get(),password,trusted.get(),v['checkpoint'].get(),reconnect.get());v['password'].set('')
+                plan=launch_plan(role,game,v['work'].get(),v['address'].get(),v['name'].get(),password,trusted.get(),v['checkpoint'].get(),reconnect.get(),reverse_alpha.get());v['password'].set('')
             else:plan=None
         except (ValueError,OSError) as exc:messagebox.showerror('BS2 Co-op',str(exc),parent=root);return
         running=True;status.set('Подождите… / Working…');install_btn.config(state='disabled');start_btn.config(state='disabled')
@@ -135,7 +138,7 @@ def gui():
         threading.Thread(target=task,daemon=True).start()
     install_btn=ttk.Button(buttons,text='Установить / Install or update',command=lambda:worker('install'));install_btn.pack(side='left',padx=(0,8))
     start_btn=ttk.Button(buttons,text='Играть / Play',command=lambda:worker('start'));start_btn.pack(side='left')
-    ttk.Label(frame,textvariable=status,wraplength=620).grid(row=13,column=0,columnspan=3,sticky='w')
+    ttk.Label(frame,textvariable=status,wraplength=660).grid(row=14,column=0,columnspan=3,sticky='w')
     def close():
         if running:messagebox.showinfo('BS2 Co-op','Сначала закрой окно игры. / Close the game window first.',parent=root)
         else:root.destroy()

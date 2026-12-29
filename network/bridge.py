@@ -25,6 +25,11 @@ from guest_character_ipc import read_character_command,encode_character,read_equ
 from dialogue_ipc import read_report as read_dialogue,encode_status as encode_dialogue,read_cursor,read_decision
 import secrets
 from solo_ipc import read_solo_command,encode_solo
+from reverse_ipc import (read_reverse_command,encode_reverse_status,encode_reverse_observation,
+                         encode_reverse_stats,encode_reverse_input,encode_reverse_bag,encode_reverse_character,
+                         encode_reverse_settlement,encode_reverse_result,encode_reverse_parity,encode_reverse_escape_result,
+                         encode_reverse_partial,encode_reverse_partial_reward,encode_reverse_owner,encode_reverse_current_bag,encode_reverse_item_status,encode_reverse_owner_terminal)
+from reverse_battle import LOCKED_PHASES
 
 POLL = 0.1
 
@@ -112,7 +117,12 @@ def publish_receipt(path,msg):
     reason=msg.get('reason','').replace('\t',' ').replace('\n',' ')
     write_atomic(path,f'{req}\t{status}\t{reason}\n')
 
-async def run_bridge(host, port, name, folder, password='', resume=None, ready=None, progress_enabled=False,event_enabled=False,checkpoint_repo=None,build_id=None,resume_token_file=None,bag_enabled=False,dialogue_enabled=False,character_enabled=False,solo_enabled=False):
+async def run_bridge(host, port, name, folder, password='', resume=None, ready=None, progress_enabled=False,event_enabled=False,checkpoint_repo=None,build_id=None,resume_token_file=None,bag_enabled=False,dialogue_enabled=False,character_enabled=False,solo_enabled=False,reverse_enabled=False,reverse_parity_enabled=False,reverse_partial_death_enabled=False,reverse_owner_escape_enabled=False,reverse_item1_enabled=False,reverse_owner_terminal_enabled=False,checkpoint_commit=None):
+    if reverse_parity_enabled and not reverse_enabled:raise ValueError('reverse parity requires reverse lane')
+    if reverse_owner_escape_enabled and not reverse_parity_enabled:raise ValueError('owner escape requires private reverse parity')
+    if reverse_partial_death_enabled and not reverse_parity_enabled:raise ValueError('partial death requires private reverse parity')
+    if reverse_owner_terminal_enabled and not reverse_owner_escape_enabled:raise ValueError('host-only terminal requires private owner escape')
+    if reverse_item1_enabled and not reverse_enabled:raise ValueError('item1 requires private reverse lane')
     folder=Path(folder)
     folder.mkdir(parents=True,exist_ok=True)
     c=Client()
@@ -144,22 +154,39 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
     initial_event=read_event_command(event_command) if event_enabled else None
     last_event=(initial_event or {}).get('request_id')
     if event_enabled:write_atomic(event_file,encode_event_status('connecting',0))
-    checkpoint_seen=set()
+    if reverse_enabled and checkpoint_repo is not None and checkpoint_commit is None:
+        raise ValueError('reverse checkpoint requires local authoritative commit')
+    checkpoint_seen=set();checkpoint_busy=False;reverse_reserved=bool(reverse_enabled);owner_position_phase=None;owner_position_map=0
     if checkpoint_repo is not None:
         checkpoint_seen={p.stem for p in checkpoint_repo.root.glob('coop-*.tsv')}
+    reverse_status_known=not reverse_enabled
+    checkpoint_writer=folder/'checkpoint-writer.tsv'
+    def publish_checkpoint_writer(state):
+        if checkpoint_repo is not None and checkpoint_commit is not None:
+            write_atomic(checkpoint_writer,'BS2CHECKPOINTWRITER1\t'+state+'\n')
+    publish_checkpoint_writer("busy")
     async def checkpoint_loop():
+        nonlocal checkpoint_busy
         if c.id!=1:return
         while True:
+            publish_checkpoint_writer('busy')
             for meta in sorted(checkpoint_repo.root.glob('coop-*.tsv')):
+                if reverse_reserved and checkpoint_commit is None:break
                 gen=meta.stem
                 if gen in checkpoint_seen:continue
-                checkpoint_seen.add(gen)
+                checkpoint_seen.add(gen);checkpoint_busy=True
                 try:
-                    await asyncio.to_thread(checkpoint_repo.commit,gen)
+                    if reverse_reserved or not reverse_status_known:raise ValueError('checkpoint reverse lane reserved or unknown')
+                    if checkpoint_commit is not None:
+                        await checkpoint_commit(checkpoint_repo,gen)
+                    else:
+                        await asyncio.to_thread(checkpoint_repo.commit,gen)
                     write_atomic(folder/'checkpoint-result.tsv',f'{gen}\tcommitted\n')
                 except (ValueError,OSError) as exc:
                     reason=str(exc).replace('\t',' ').replace('\n',' ')
                     write_atomic(folder/'checkpoint-result.tsv',f'{gen}\trejected\t{reason}\n')
+                finally:checkpoint_busy=False
+            publish_checkpoint_writer('busy' if checkpoint_busy or reverse_reserved or not reverse_status_known else 'idle')
             await asyncio.sleep(.5)
     bag_state_file=folder/'guest-bag-state.tsv'
     bag_offer_file=folder/'guest-bag-offer.tsv'
@@ -223,6 +250,206 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
                 publish_receipt(solo_receipt,response)
             status=await progress_request('solo_status')
             write_atomic(solo_file,encode_solo('online',c.id,status))
+            await asyncio.sleep(.15)
+    reverse_command=folder/'reverse-command.tsv';reverse_receipt=folder/'reverse-receipt.tsv'
+    reverse_files={
+        'status':(folder/'reverse-status.tsv',encode_reverse_status),
+        'observation':(folder/'reverse-observation.tsv',encode_reverse_observation),
+        'stats':(folder/'reverse-stats.tsv',encode_reverse_stats),
+        'input':(folder/'reverse-input.tsv',encode_reverse_input),
+        'bag':(folder/'reverse-bag-state.tsv',encode_reverse_bag),
+        'character':(folder/'reverse-character-state.tsv',encode_reverse_character),
+        'settlement':(folder/'reverse-settlement.tsv',encode_reverse_settlement),
+        'result_host':(folder/'reverse-result-host.tsv',encode_reverse_result),
+        'result_guest':(folder/'reverse-result-guest.tsv',encode_reverse_result)}
+    if reverse_parity_enabled:
+        reverse_files.update(parity=(folder/'reverse-parity.tsv',encode_reverse_parity),
+                             escape_result=(folder/'reverse-escape-result.tsv',encode_reverse_escape_result))
+    if reverse_partial_death_enabled:
+        reverse_files.update(partial=(folder/'reverse-partial.tsv',encode_reverse_partial),
+                             partial_reward=(folder/'reverse-partial-reward.tsv',encode_reverse_partial_reward))
+    if reverse_owner_escape_enabled:
+        reverse_files.update(owner=(folder/'reverse-owner.tsv',encode_reverse_owner))
+    if reverse_owner_terminal_enabled:
+        reverse_files.update(owner_terminal=(folder/'reverse-owner-terminal.tsv',encode_reverse_owner_terminal))
+    if reverse_item1_enabled:
+        reverse_files.update(current_bag=(folder/'reverse-current-bag.tsv',encode_reverse_current_bag),item_status=(folder/'reverse-item-status.tsv',encode_reverse_item_status))
+    reverse_pending=None
+    def reverse_publish(key,status,data=None):
+        path,encoder=reverse_files[key];write_atomic(path,encoder(status,c.id or 0,data))
+    if reverse_enabled:
+        # Private opt-in only. Discard stale commands/receipts from an
+        # earlier session; lease and offer IDs can repeat after restart.
+        write_atomic(reverse_command,'');write_atomic(reverse_receipt,'')
+        for key in reverse_files:reverse_publish(key,'connecting')
+    async def reverse_loop():
+        nonlocal reverse_pending,reverse_reserved,reverse_status_known,owner_position_phase,owner_position_map
+        last=None;bag_cache=None;character_cache=None;cache_key=None
+        while True:
+            cmd=read_reverse_command(reverse_command,parity_enabled=reverse_parity_enabled,partial_death_enabled=reverse_partial_death_enabled,owner_escape_enabled=reverse_owner_escape_enabled,item1_enabled=reverse_item1_enabled,owner_terminal_enabled=reverse_owner_terminal_enabled)
+            if cmd and cmd['request_id']!=last:
+                last=cmd.pop('request_id');kind=cmd.pop('type')
+                reverse_pending=last
+                try:
+                    if kind=='reverse_offer' and c.id==1:
+                        if checkpoint_repo is not None and (checkpoint_busy or any(p.stem not in checkpoint_seen for p in checkpoint_repo.root.glob('coop-*.tsv'))):
+                            raise ProtocolError('local checkpoint is pending')
+                        # Reserve before await so checkpoint_loop cannot
+                        # start while the server is deciding the offer.
+                        reverse_reserved=True
+                        publish_checkpoint_writer('busy')
+                    response=await progress_request(kind,**cmd);response['request_id']=last
+                except ProtocolError as exc:
+                    response={'type':'command_error','request_id':last,'reason':str(exc)}
+                except asyncio.TimeoutError:
+                    write_atomic(reverse_receipt,f'{last}\tunknown\tserver receipt timed out\n')
+                    response=None
+                if response is not None:publish_receipt(reverse_receipt,response)
+                reverse_pending=None
+            try:
+                status=await progress_request('reverse_status')
+                reverse_publish('status','online',status)
+                lease,offer=status['lease_id'],status['offer_id']
+                reverse_reserved=c.id==1 and bool(offer) and status['phase'] in LOCKED_PHASES
+                reverse_status_known=True
+                if reverse_item1_enabled:
+                    if lease and offer and status.get('bag_ready'):
+                        current=await progress_request('reverse_current_bag',lease_id=lease,offer_id=offer)
+                        item_status=await progress_request('reverse_item_status',lease_id=lease,offer_id=offer)
+                        if (current.get('lease_id')!=lease or current.get('offer_id')!=offer or
+                                item_status.get('lease_id')!=lease or item_status.get('offer_id')!=offer or
+                                item_status.get('item_revision')!=current.get('item_revision') or
+                                item_status.get('observation_seq')!=status['observation_seq']):
+                            raise ProtocolError('reverse current item status generation changed')
+                        reverse_publish('current_bag','online',current)
+                        reverse_publish('item_status','online',item_status)
+                    else:
+                        reverse_publish('current_bag','online')
+                        reverse_publish('item_status','online')
+                settlement=await progress_request('reverse_settlement_status')
+                if settlement.get('lease_id')!=lease or settlement.get('offer_id')!=offer or settlement.get('phase')!=status['phase']:
+                    raise ProtocolError('reverse settlement generation changed')
+                reverse_publish('settlement','online',settlement)
+                if reverse_parity_enabled:
+                    parity=await progress_request('reverse_parity_status')
+                    if parity.get('lease_id')!=lease or parity.get('offer_id')!=offer:
+                        raise ProtocolError('reverse parity generation changed')
+                    reverse_publish('parity','online',parity)
+                    escaped=parity.get('escape_result')
+                    if status['phase']=='escape_committed':
+                        if not parity.get('enabled') or not escaped or escaped.get('lease_id')!=lease or escaped.get('offer_id')!=offer:
+                            raise ProtocolError('reverse escape result generation changed')
+                        result=await progress_request('reverse_escape_result',lease_id=lease,offer_id=offer,
+                                                      observation_seq=escaped['observation_seq'],input_id=escaped['input_id'])
+                        if any(result.get(k)!=escaped.get(k) for k in ('lease_id','offer_id','observation_seq','input_id','result','participant_slot')):
+                            raise ProtocolError('reverse escape result changed')
+                        reverse_publish('escape_result','online',result)
+                    else:reverse_publish('escape_result','online')
+                if reverse_partial_death_enabled:
+                    partial=await progress_request('reverse_partial_status')
+                    if (partial.get('lease_id')!=lease or partial.get('offer_id')!=offer or partial.get('phase')!=status['phase']):
+                        raise ProtocolError('reverse partial generation changed')
+                    reverse_publish('partial','online',partial)
+                    if (partial.get('enabled') and partial.get('dead_slot')==c.id and
+                            partial.get('host_reward_staged') and partial.get('guest_reward_staged') and status['phase']=='settlement_required'):
+                        q=await progress_request('reverse_partial_reward_result',lease_id=lease,offer_id=offer,
+                                                 observation_seq=partial['observation_seq'],proof_seq=partial['proof_seq'],participant_slot=c.id)
+                        if (q.get('participant_slot')!=c.id or any(q.get(k)!=partial.get(k) for k in
+                                ('lease_id','offer_id','observation_seq','proof_seq','bag_revision','character_revision'))):
+                            raise ProtocolError('reverse partial reward generation changed')
+                        reverse_publish('partial_reward','online',q)
+                    else:reverse_publish('partial_reward','online')
+                if reverse_owner_escape_enabled:
+                    owner=await progress_request('reverse_owner_status')
+                    if any(owner.get(k)!=status.get(k) for k in ('lease_id','offer_id','phase','observation_seq')):
+                        raise ProtocolError('reverse owner generation changed')
+                    reverse_publish('owner','online',owner)
+                    if reverse_owner_terminal_enabled:
+                        reverse_publish('owner_terminal','online',owner)
+                    elif owner.get('host_only_result') in (1,2):
+                        raise ProtocolError('host-only terminal proof requires private bridge gate')
+                    if owner.get('enabled'):
+                        owner_position_phase=('held_departure' if owner.get('departure_id') and status['phase'] not in ('owner_departed','owner_rejoin_permitted','retired') else status['phase'])
+                        owner_position_map=status['origin'][0]
+                    else:owner_position_phase=None
+                if status['phase']=='committed':
+                    for participant,key in ((1,'result_host'),(2,'result_guest')):
+                        result=await progress_request('reverse_'+key,lease_id=lease,offer_id=offer,observation_seq=settlement['observation_seq'])
+                        if (result.get('lease_id')!=lease or result.get('offer_id')!=offer or
+                                result.get('observation_seq')!=settlement['observation_seq'] or result.get('participant_slot')!=participant or
+                                any(result.get(k)!=settlement[k] for k in ('bag_revision','character_revision'))):
+                            raise ProtocolError('reverse committed result generation changed')
+                        if result.get('result')==1 and not reverse_owner_terminal_enabled:
+                            raise ProtocolError('host-only escape result requires private bridge gate')
+                        if reverse_owner_terminal_enabled and reverse_owner_escape_enabled and owner.get('host_only'):
+                            if owner.get('host_only_result')!=result.get('result') or owner.get('host_only_proof_seq',0)<=0:
+                                raise ProtocolError('host-only terminal result proof changed')
+                        reverse_publish(key,'online',result)
+                else:
+                    for key in ('result_host','result_guest'):reverse_publish(key,'online')
+                if not lease:
+                    cache_key=bag_cache=character_cache=None
+                    for key in ('observation','stats','input','bag','character','settlement','result_host','result_guest'):reverse_publish(key,'online')
+                else:
+                    obs=await progress_request('reverse_observation',lease_id=lease)
+                    # Queries are separate and could race a newer lease or
+                    # permit. Never publish mismatched data as the current
+                    # status; consumer also checks all lease/offer/seq tags.
+                    if obs.get('lease_id')!=lease or obs.get('offer_id')!=offer or obs.get('observation',{}).get('seq')!=status['observation_seq']:
+                        raise ProtocolError('reverse observation generation changed')
+                    reverse_publish('observation','online',obs);reverse_publish('stats','online',obs)
+                    if offer:
+                        key=(lease,offer)
+                        if key!=cache_key:
+                            bag_cache=character_cache=None;cache_key=key
+                        if character_cache is None:
+                            character_cache=await progress_request('reverse_character_status',lease_id=lease,offer_id=offer)
+                        if status['bag_ready'] and bag_cache is None:
+                            bag_cache=await progress_request('reverse_bag_status',lease_id=lease,offer_id=offer)
+                        reverse_publish('character','online',character_cache)
+                        reverse_publish('bag','online',bag_cache or {'lease_id':lease,'offer_id':offer})
+                        if status['phase'] in ('joined','owner_departed'):
+                            inp=await progress_request('reverse_input',lease_id=lease,offer_id=offer)
+                            if inp.get('observation_seq')!=status['observation_seq']:raise ProtocolError('reverse input observation changed')
+                            pending=inp.get('input')
+                            if pending:
+                                rid=pending['id'];seq=inp['observation_seq'];options=[];cursor=0
+                                while cursor is not None:
+                                    page=await progress_request('reverse_options',lease_id=lease,offer_id=offer,
+                                                                observation_seq=seq,input_id=rid,cursor=cursor)
+                                    if (page.get('lease_id')!=lease or page.get('offer_id')!=offer or
+                                            page.get('observation_seq')!=seq or page.get('input_id')!=rid):
+                                        raise ProtocolError('reverse input page changed')
+                                    rows=page.get('options')
+                                    nxt=page.get('next_cursor')
+                                    if not isinstance(rows,list) or (nxt is not None and (not isinstance(nxt,int) or nxt<=cursor)):
+                                        raise ProtocolError('invalid reverse options page')
+                                    options.extend(rows)
+                                    if len(options)>64:raise ProtocolError('reverse options exceed bound')
+                                    cursor=nxt
+                                if len(options)!=pending['option_count']:raise ProtocolError('reverse option count changed')
+                                pending=dict(pending,options=options);inp=dict(inp,input=pending)
+                            reverse_publish('input','online',inp)
+                        else:reverse_publish('input','online',{'lease_id':lease,'offer_id':offer,'observation_seq':obs['observation']['seq']})
+                    else:
+                        cache_key=bag_cache=character_cache=None
+                        for key in ('input','bag','character'):reverse_publish(key,'online')
+            except (ProtocolError,ValueError,KeyError,asyncio.TimeoutError):
+                reverse_status_known=False
+                publish_checkpoint_writer('busy')
+                # Optional observation must never kill the original bridge
+                # merely because a solo lease ended between separate reads.
+                for key in ('observation','stats','input','bag','character','settlement','result_host','result_guest'):reverse_publish(key,'online')
+                if reverse_parity_enabled:
+                    for key in ('parity','escape_result'):reverse_publish(key,'online')
+                if reverse_partial_death_enabled:
+                    for key in ('partial','partial_reward'):reverse_publish(key,'online')
+                if reverse_owner_escape_enabled:
+                    reverse_publish('owner','online')
+                    owner_position_phase='unknown'
+                if reverse_owner_terminal_enabled:reverse_publish('owner_terminal','online')
+                if reverse_item1_enabled:
+                    for key in ('current_bag','item_status'):reverse_publish(key,'online')
             await asyncio.sleep(.15)
     async def progress_request(request_type,**fields):
         req=secrets.token_hex(16)
@@ -437,6 +664,8 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
             last=None
             last_avatar=None
             was_in_battle=False
+            was_reverse_reserved=False
+            was_owner_phase=None
             last_heartbeat=0.0
             while True:
                 if c.snapshot is not None and time.monotonic()-last_heartbeat >= .5:
@@ -447,8 +676,20 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
                 in_battle=bool(b and b['status']=='active')
                 if was_in_battle and not in_battle:last=None
                 was_in_battle=in_battle
+                # Native reverse death may move the actual host to its
+                # bonfire while the server deliberately retains escrow.
+                # Never consume a rejected/held local position; announce
+                # current coordinates once exact reverse status unlocks.
+                reserved=bool(c.id==1 and reverse_reserved)
+                if was_reverse_reserved and not reserved:last=None
+                was_reverse_reserved=reserved
+                phase=owner_position_phase if c.id==2 and reverse_owner_escape_enabled else None
+                if phase!=was_owner_phase:last=None
+                was_owner_phase=phase
                 p=read_position(incoming)
-                if not in_battle and p is not None and p!=last:
+                detached=phase=='owner_departed' and p is not None and p[0]==owner_position_map
+                owner_held=phase in ('unknown','held_departure','owner_escape_reserved','owner_rejoin_permitted','owner_departed')
+                if not reserved and p is not None and p!=last and (detached or not in_battle and not owner_held):
                     await c.move(*p)
                     last=p
                 avatar=read_avatar(avatar_file)
@@ -485,6 +726,7 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
         if dialogue_enabled:tasks.append(asyncio.create_task(dialogue_loop()))
         if character_enabled:tasks.append(asyncio.create_task(character_loop()))
         if solo_enabled:tasks.append(asyncio.create_task(solo_loop()))
+        if reverse_enabled:tasks.append(asyncio.create_task(reverse_loop()))
         if checkpoint_repo is not None and c.id==1:tasks.append(asyncio.create_task(checkpoint_loop()))
         done,_=await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
         for task in done:
@@ -505,6 +747,10 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
             for _,path in dialogue_decisions():path.unlink(missing_ok=True)
         if character_enabled:write_atomic(character_file,encode_character('offline',c.id or 0))
         if solo_enabled:write_atomic(solo_file,encode_solo('offline',c.id or 0))
+        publish_checkpoint_writer('busy')
+        if reverse_enabled:
+            for key in reverse_files:reverse_publish(key,'offline')
+            if reverse_pending is not None:write_atomic(reverse_receipt,f'{reverse_pending}\tunknown\tconnection ended before receipt\n')
         if pending is not None:
             write_atomic(receipt,f'{pending}\tunknown\tconnection ended before receipt\n')
 

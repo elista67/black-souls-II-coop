@@ -244,6 +244,7 @@ module BS2CoopGuestCharacter
     nil
   end
   def self.host_tick
+    return if (defined?(BS2CoopReversePreview) && BS2CoopReversePreview.active?) || (defined?(BS2CoopReverseHostJoin) && BS2CoopReverseHostJoin.busy?)
     return if defined?(BS2CoopHostDeath) && BS2CoopHostDeath.running?
     return if defined?(BS2CoopSolo) && BS2CoopSolo.host_combat_locked?
     state=read_state

@@ -16,13 +16,27 @@ module BS2CoopCheckpoint
     path=File.expand_path(value)
     Dir.exist?(path) ? path : nil
   end
+  def self.writer_idle?
+    dir=directory
+    return true unless dir
+    p=File.join(File.dirname(ROOT),'bs2_coop_probe','checkpoint-writer.tsv')
+    return false unless File.file?(p) && Time.now-File.mtime(p)<=2
+    raw=File.open(p,'rb'){|f|f.read(64)}
+    return false unless raw=="BS2CHECKPOINTWRITER1\tidle\n"
+    return false if Dir.glob(File.join(dir,'coop-*.tsv')).any?{|meta|File.mtime(meta)>File.mtime(p)}
+    true
+  rescue IOError,SystemCallError
+    false
+  end
   def self.valid_generation?(gen)
     gen.is_a?(String) && gen=~/\Acoop-[0-9]{14}-[0-9]{8}\z/
   end
   def self.save
+    return nil if (defined?(BS2CoopReversePreview) && BS2CoopReversePreview.active?) || (defined?(BS2CoopReverseHostJoin) && BS2CoopReverseHostJoin.busy?)
     return nil if defined?(BS2CoopHostDeath) && BS2CoopHostDeath.busy?
     return nil if defined?(BS2CoopSolo) && BS2CoopSolo.host_locked?
     dir=directory
+    return nil if ENV['BS2_REVERSE_JOIN_PRIVATE']=='1' && dir && !writer_idle?
     return nil unless dir && defined?(BS2Progress) && BS2Progress.safe_map? &&
       defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id
     if defined?(BS2CoopEventInteraction)
@@ -93,6 +107,7 @@ module BS2CoopCheckpoint
     return false unless dir && valid_generation?(gen)
     allowed=@written[gen] || (ENV['BS2_COOP_RESUME_GENERATION']==gen && File.exist?(File.join(dir,gen+'.json')))
     return false unless allowed
+    return false if ENV['BS2_REVERSE_JOIN_PRIVATE']=='1' && !File.file?(File.join(dir,gen+'.json'))
     path=File.join(dir,gen+'.rvdata2')
     return false unless File.file?(path) && File.size(path)>0 && File.size(path)<=MAX_BYTES
     # Marshal only for our own local checkpoints, never network-provided blobs.

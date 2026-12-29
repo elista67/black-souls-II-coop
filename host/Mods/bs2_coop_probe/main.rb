@@ -23,6 +23,7 @@ module BS2CoopProbe
     log('Scene_Battle=' + (!!defined?(Scene_Battle)).to_s)
   end
   def self.tick
+    return if defined?(BS2CoopReversePreview) && BS2CoopReversePreview.active?
     return if @failed
     @ticks += 1
     return unless @ticks % 6 == 1

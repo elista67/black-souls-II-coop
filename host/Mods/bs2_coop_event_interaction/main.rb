@@ -571,6 +571,7 @@ module BS2CoopEventInteraction
     end
   end
   def self.tick
+    return if (defined?(BS2CoopReversePreview) && BS2CoopReversePreview.active?) || (defined?(BS2CoopReverseHostJoin) && BS2CoopReverseHostJoin.busy?)
     return if defined?(BS2CoopHostDeath) && BS2CoopHostDeath.running?
     check_receipt
     d=state

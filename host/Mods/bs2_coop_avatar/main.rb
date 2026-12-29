@@ -13,6 +13,7 @@ module BS2CoopAvatar
     ''
   end
   def self.emit
+    return if defined?(BS2CoopReversePreview) && BS2CoopReversePreview.active?
     return unless $game_party && $game_player
     actor=$game_party.leader
     return unless actor && actor.respond_to?(:id) && actor.id>0

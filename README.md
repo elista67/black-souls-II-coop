@@ -4,7 +4,7 @@
 
 **The mod is free.** Voluntary support and development updates: [Boosty elista](https://boosty.to/elista).
 
-**v0.39-alpha** · [Русский](#русский) · [English](#english)
+**v0.40-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
 
@@ -22,6 +22,7 @@ Black Souls II Co-op — неофициальный мод, который по�
 - Получать случайный лут с врагов отдельно. 40 проверенных находок на карте получает каждый, даже если их поднял только один игрок на другой локации (вне боя).
 - Вместе видеть диалоги и варианты ответов. Решение принимает хост; быстрые последовательные выборы синхронизируются по порядку.
 - Сохранять общий прогресс отдельно от обычных сохранений.
+- **Новый экспериментальный режим:** хост может вступить в уже начатый гостем бой на карте 51 (события 13 и 14). Включается отдельно у обоих игроков; по умолчанию выключен.
 
 - В следующей проверенной сюжетной сцене оба игрока видят родное окно выбора, решение подтверждает хост. Оба варианта открывают следующий этап для обоих; личные переменные, предметы и перемещения остаются раздельными.
 - Восемь проверенных событий диалогов на карте 53 показывают гостю выбранную хостом ветку текста; личные флаги игроков не меняются.
@@ -29,21 +30,21 @@ Black Souls II Co-op — неофициальный мод, который по�
 - Добавлена ещё одна вступительная сцена NPC на карте 37; её временные эффекты остаются локальными у хоста.
 ### Скачать
 
-- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.39-alpha.zip)
+- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.40-alpha.zip)
 - [Загрузчик модов 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### Как начать играть?
 
-1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.39-alpha.zip) и распакуй его.
+1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.40-alpha.zip) и распакуй его.
 2. У каждого игрока должна быть своя копия игры. Сделай резервную копию и установи [загрузчик модов 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Запусти `Start-Coop.cmd`, выбери роль (хост или гость), укажи папку игры и установи мод.
-4. В том же запускаторе выбери «Запустить». Хост начинает игру, гость подключается по локальной сети или защищённой VPN.
+4. В том же запускаторе выбери «Запустить». Хост начинает игру, гость подключается по локальной сети или защищённой VPN. Для экспериментального боя гостя оба игрока включают соответствующий пункт в запускаторе.
 
 [**Подробная инструкция по установке и запуску, шаг за шагом →**](INSTALL.md#русский)
 
 ### Насколько мод готов?
 
-Уже пройдено 178 автоматических тестов. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать оставшиеся квесты и проверить полное прохождение. На карте 51 добавлены два последовательных этапа одной сюжетной цепочки. На разных картах можно вести отдельные бои (пока 32 проверенных боевых события гостя). На одной карте оба игрока могут начать разные бои в любом порядке, находясь дальше пяти клеток друг от друга. В отдельном бою гостя теперь работает обычная игровая гибель с потерей душ и возрождением; при ошибке сценария предусмотрен безопасный возврат. В совместном бою погибший игрок наблюдает до конца сражения; Штатный Raise возвращает его в бой. Если напарник победил, но не воскресил погибшего, тот возрождается у костра с потерей душ. Проверено также продолжение боя при свёрнутом окне обоих игроков. При общей гибели в проверенных боевых событиях оба игрока возрождаются отдельно с потерей своих душ. Вступление хоста в самостоятельный бой гостя ещё в разработке. Используй тестовые сохранения и не открывай игровой порт в Интернет.
+Успешно пройден 281 автоматический тест. Проверены два клиента игры на одном ПК. Ещё предстоит проверить игру с двух отдельных ПК, доработать оставшиеся квесты и проверить полное прохождение. На карте 51 добавлены два последовательных этапа одной сюжетной цепочки. На разных картах можно вести отдельные бои (пока 32 проверенных боевых события гостя). На одной карте оба игрока могут начать разные бои в любом порядке, находясь дальше пяти клеток друг от друга. В отдельном бою гостя теперь работает обычная игровая гибель с потерей душ и возрождением; при ошибке сценария предусмотрен безопасный возврат. В совместном бою погибший игрок наблюдает до конца сражения; Штатный Raise возвращает его в бой. Если напарник победил, но не воскресил погибшего, тот возрождается у костра с потерей душ. Проверено также продолжение боя при свёрнутом окне обоих игроков. При общей гибели в проверенных боевых событиях оба игрока возрождаются отдельно с потерей своих душ. В новом экспериментальном режиме подтверждены победа в совместном бою, начатом гостем, и раздельный побег; проверена также победа гостя в обычном отдельном бою. Пока в экспериментальном режиме доступны лишь две проверенные встречи, атака/защита, навыки №14/15/25/33/34 и предмет №1. F5 во время обратного боя отклоняется; отдельное сохранение после его завершения подтверждено, в контролируемом нативном тесте после перезапуска точно восстановлены раздельные сумки и состояние персонажей хоста и гостя без повторной выдачи награды. Автоматическое восстановление незавершённого экспериментального боя после обрыва связи не подтверждено. Используй тестовые сохранения и не открывай игровой порт в Интернет.
 
 [Что нового в версиях](CHANGELOG.md#русский) · [Технические детали](TECHNICAL.md#русский)
 
@@ -65,6 +66,7 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 - Get independent random enemy loot. Both players receive the 40 reviewed fixed map pickups, even on different maps (outside combat).
 - See the same dialogue and choices. The host confirms decisions; rapid consecutive choices are synchronized in order.
 - Save shared co-op progress separately from ordinary saves.
+- **New experimental mode:** the host can join a battle already started by the guest on map 51 (events 13 and 14). Both players must opt in; it is off by default.
 
 - In the next reviewed story scene, both players see the original choice window and the host confirms. Both options unlock the next stage for both players without changing personal variables, inventories or positions.
 - Eight reviewed dialogue events on map 53 mirror the host's text branch to the guest without changing either player's personal flags.
@@ -73,20 +75,20 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### Downloads
 
-- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.39-alpha.zip)
+- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.40-alpha.zip)
 - [Mod loader 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### How to start
 
-1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.39-alpha.zip) and extract it.
+1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.40-alpha.zip) and extract it.
 2. Each player needs their own copy of the game. Back it up and install the [mod loader 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Double-click `Start-Coop.cmd`, select host or guest, choose your game folder and install.
-4. Choose Start in the same launcher. The host starts the game, then the guest joins via a local network or secure private VPN.
+4. Choose Start in the same launcher. The host starts the game, then the guest joins via a local network or secure private VPN. To try guest-started battles, both players enable the corresponding experimental option.
 
 [**Step-by-step installation and play guide →**](INSTALL.md#english)
 
 ### How ready is it?
 
-178 automated tests have passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. Two consecutive stages of a story chain on map 51 are now synchronized. Independent battles are experimental (32 reviewed guest battle events). On the same map, separated players can start different fights in either order (more than five tiles apart). The guest now runs the original defeat and respawn sequence in an independent battle, including loss of souls, with a safe fallback on script errors. During a shared fight, a dead player spectates while the living partner fights. Native Raise can revive them. If the partner wins without reviving them, the dead player respawns at their bonfire and loses souls. Both clients were tested continuing the fight while minimized. When both players are defeated in a reviewed encounter, each respawns separately and loses their own souls. Joining a guest-owned fight is still in development. Use disposable saves and do not expose the game port to the Internet.
+All 281 automated tests passed. Two real game clients have been tested on one PC. Two separate PCs, the remaining quests, and a full campaign playthrough still need testing. Two consecutive stages of a story chain on map 51 are now synchronized. Independent battles are experimental (32 reviewed guest battle events). On the same map, separated players can start different fights in either order (more than five tiles apart). The guest now runs the original defeat and respawn sequence in an independent battle, including loss of souls, with a safe fallback on script errors. During a shared fight, a dead player spectates while the living partner fights. Native Raise can revive them. If the partner wins without reviving them, the dead player respawns at their bonfire and loses souls. Both clients were tested continuing the fight while minimized. When both players are defeated in a reviewed encounter, each respawns separately and loses their own souls. The new opt-in mode has verified victory in a guest-started shared fight and individual escape; victory in a normal independent guest fight was also verified. The experimental mode remains limited to two reviewed encounters, attack/guard, selected skills #14/15/25/33/34 and item #1. F5 is rejected during a reverse battle; committing a separate checkpoint after settlement has been verified, and a controlled native restart test restored both separate inventories and character states exactly, without duplicate rewards. Automatic recovery of an unfinished experimental battle after connection loss is not verified. Use disposable saves and do not expose the game port to the Internet.
 
 [Version history](CHANGELOG.md#english) · [Technical details](TECHNICAL.md#english)

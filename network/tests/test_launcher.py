@@ -8,7 +8,8 @@ class LauncherTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             game=Path(d)/'game';game.mkdir();(game/'Game.exe').touch()
             p=launch_plan('host',game,'','127.0.0.1','Host','test')
-            self.assertEqual(p.work,game.parent/'game-coop-host');self.assertEqual(p.port,38765)
+            self.assertEqual(p.work,game.parent/'game-coop-host');self.assertEqual(p.port,38765);self.assertFalse(p.reverse_alpha)
+            self.assertTrue(launch_plan('host',game,'','127.0.0.1','Host','test',reverse_alpha=True).reverse_alpha)
             with self.assertRaises(ValueError):launch_plan('guest',game,'','8.8.8.8','Guest','long-password',True)
             with self.assertRaises(ValueError):launch_plan('guest',game,'','192.168.1.1','Guest','long-password',False)
             with self.assertRaises(ValueError):launch_plan('guest',game,'','192.168.1.1','Guest','short',True)
@@ -24,7 +25,7 @@ class LauncherTests(unittest.TestCase):
     def test_console_reprompts_invalid_action_and_fields(self):
         with tempfile.TemporaryDirectory() as d:
             game=Path(d)/'game';game.mkdir();(game/'Game.exe').touch()
-            answers=['3','1',str(Path(d)/'missing'),str(game),'3','2','wrong','y','not-ip','127.0.0.1','x'*25,'Host',str(game),'','missing','','local-test']
+            answers=['3','1',str(Path(d)/'missing'),str(game),'3','2','wrong','y','not-ip','127.0.0.1','x'*25,'Host',str(game),'','missing','','','local-test']
             with patch('builtins.input',side_effect=answers),patch('launcher.run_plan') as launch,patch('builtins.print') as output:
                 console()
             launch.assert_called_once();plan,password=launch.call_args.args
@@ -40,8 +41,17 @@ class LauncherTests(unittest.TestCase):
     def test_visible_password_reprompt(self):
         with tempfile.TemporaryDirectory() as d:
             game=Path(d);(game/'Game.exe').touch()
-            answers=['2',str(game),'2','y','192.168.1.5','y','Guest','','n','short','long-password']
+            answers=['2',str(game),'2','y','192.168.1.5','y','Guest','','n','n','short','long-password']
             with patch('builtins.input',side_effect=answers),patch('launcher.run_plan') as launch,patch('builtins.print'):
                 console()
             plan,password=launch.call_args.args
             self.assertEqual((plan.address,password),('192.168.1.5','long-password'))
+
+    def test_console_explicit_reverse_alpha_choice(self):
+        with tempfile.TemporaryDirectory() as d:
+            game=Path(d);(game/'Game.exe').touch()
+            answers=['2',str(game),'2','y','127.0.0.1','Guest','','n','y','local-test']
+            with patch('builtins.input',side_effect=answers),patch('launcher.run_plan') as launch,patch('builtins.print'):
+                console()
+            plan,password=launch.call_args.args
+            self.assertTrue(plan.reverse_alpha);self.assertEqual(password,'local-test')

@@ -4,6 +4,12 @@
 
 ## Русский
 
+### v0.40-alpha
+- Экспериментальный бой, начатый гостем: хост может вступить в уже начатое гостем сражение в двух проверенных встречах карты 51 (события 13/14). Нативный движок гостя ведёт бой, раздельные сумки, души и случайный лут сохраняются. Режим выключен по умолчанию, включается отдельно у обоих игроков.
+- Раздельный побег подтверждён в игре. Экспериментальный набор команд ограничен атакой/защитой, навыками №14/15/25/33/34 и предметом №1. Не все навыки, предметы и встречи поддерживаются.
+- F5 во время активного обратного боя отклоняется; отдельный кооп-сейв после завершения боя зафиксирован. В контролируемом нативном тесте после перезапуска точно восстановлены раздельные сумки и состояние персонажей хоста и гостя без повторной выдачи награды. Автоматическое продолжение незавершённого боя после обрыва связи не подтверждено.
+- Проверены победа в совместном бою, начатом гостем, и победа гостя в обычном отдельном бою. Успешно пройден 281 автоматический тест. Полное прохождение и подключение двух физических ПК не проверены.
+
 ### v0.39-alpha
 - Карта 101, событие 16: четыре этапа общего сюжетного объекта, затем одноразовая награда обоим игрокам. Награду может забрать любой. При заполненной сумке или сбое выдачи прогресс не теряется, дубликаты невозможны; старые контрольные точки поддерживаются. Проверено для обоих игроков, без утверждений о сбросе маршрута NG+.
 - Карта 37, событие 75: первая оригинальная реплика NPC теперь показывается гостю. Временный флаг презентации не синхронизируется, после реплики хост возвращается в исходное состояние.
@@ -96,6 +102,12 @@
 ---
 
 ## English
+
+### v0.40-alpha
+- Experimental guest-started battle: the host can join a fight already started by the guest in two reviewed map 51 encounters (events 13/14). The guest's native engine owns the battle; inventories, souls and randomized loot remain separate. Off by default; both players must explicitly enable it.
+- Individual escape was verified in the real engine. Experimental inputs are limited to attack/guard, skills #14/15/25/33/34 and item #1. Not all skills, items or encounters are supported.
+- F5 is rejected during active reverse battles; a separate post-battle co-op checkpoint commit was verified. A controlled native restart test restored both separate inventories and character states exactly, without duplicate rewards. Automatic continuation of an unfinished fight after connection loss is not verified.
+- Guest-started shared victory and normal independent guest victory were verified. All 281 automated tests passed. Full campaign coverage and physical two-PC play are not verified.
 
 ### v0.39-alpha
 - Map 101 event 16: four shared story-object stages followed by a one-time reward for both players. Either can claim it. Full inventories and partial grant failures roll back without losing progress or duplicating rewards; existing checkpoints are supported. Both claimants tested; no claim of NG+ route-reset parity.

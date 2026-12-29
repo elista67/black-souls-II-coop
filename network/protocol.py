@@ -5,7 +5,7 @@ import json
 VERSION = 2
 SMALL_FRAME = 4096
 MAX_FRAME = 65536
-LARGE_TYPES = frozenset(('guest_bag_offer','guest_bag_update','guest_bag_status','solo_finish'))
+LARGE_TYPES = frozenset(('guest_bag_offer','guest_bag_update','guest_bag_status','solo_finish','reverse_offer_bag','reverse_bag_status','reverse_settle_host','reverse_settle_guest','reverse_result_host','reverse_result_guest','reverse_escape_report','reverse_escape_result','reverse_partial_reward_host','reverse_partial_reward_guest','reverse_partial_death_finish','reverse_partial_reward_result','reverse_owner_escape_report','reverse_owner_rejoin_prepare','reverse_host_only_owner_confirm','reverse_host_only_finish','reverse_current_bag'))
 
 class ProtocolError(ValueError):
     pass

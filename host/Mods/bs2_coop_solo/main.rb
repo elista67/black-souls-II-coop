@@ -153,6 +153,7 @@ module BS2CoopSolo
     s=state || @last_state;s && s[:kind]!='death' && s[:role]==1 && s[:phase]!='idle' && $game_map && event && [s[:map],s[:event]]==[$game_map.map_id,event.id]
   end
   def self.host_tick(s)
+    return if (defined?(BS2CoopReversePreview) && BS2CoopReversePreview.active?) || (defined?(BS2CoopReverseHostJoin) && BS2CoopReverseHostJoin.busy?)
     return unless s && s[:role]==1 && $game_party && $game_map
     tier=host_tier
     if @reported_tier!=tier || s[:tier]!=tier

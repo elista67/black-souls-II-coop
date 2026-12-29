@@ -125,6 +125,7 @@ module BS2Progress
     log('PATCH_SENT',req,revision,rows.length)
   end
   def self.update
+    return if (defined?(BS2CoopReversePreview) && BS2CoopReversePreview.active?) || (defined?(BS2CoopReverseHostJoin) && BS2CoopReverseHostJoin.busy?)
     return if defined?(BS2CoopHostDeath) && BS2CoopHostDeath.running?
     return if @disabled || !safe_map?
     data=read_state

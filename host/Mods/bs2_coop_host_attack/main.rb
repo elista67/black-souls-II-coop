@@ -236,6 +236,7 @@ module BS2CoopHostAttack
     log('CAPTURE_ERROR',e.class,e.message)
   end
   def self.pump
+    return if (defined?(BS2CoopReversePreview) && BS2CoopReversePreview.active?) || (defined?(BS2CoopReverseHostJoin) && BS2CoopReverseHostJoin.busy?)
     return if @disabled
     if @pending
       p=File.join(IPC,'receipt.tsv')
@@ -539,6 +540,11 @@ if defined?(Window_ActorCommand)
       Window_ActorCommand.class_eval do
         alias_method original,method
         define_method(method) do |*args,&block|
+          # The reverse mirror owns no native BattleManager. Its command
+          # callbacks are controlled by the separate reverse input lane.
+          if defined?(BS2CoopReversePreview) && BS2CoopReversePreview.active?
+            return send(original,*args,&block)
+          end
           actor=BattleManager.actor
           return if BS2CoopHostAttack.waiting_for_guest? || (actor && !BS2CoopHostAttack.actor_can_input?(actor))
           # A dead host cannot commandeer the living guest while connected.

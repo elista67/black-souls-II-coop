@@ -18,6 +18,7 @@ from guest_bag import GuestBag
 from guest_character import GuestCharacter
 from dialogue import Dialogue
 from solo_battle import SoloBattle
+from reverse_battle import ReverseBattle,REVERSE_COMMANDS,REVERSE_QUERIES
 
 @dataclass
 class Player:
@@ -29,7 +30,12 @@ class Player:
     avatar: object = None
 
 class Session:
-    def __init__(self, password='', save_path=None, progress_rules=None, progress_path=None, event_rules=(), build_id=None):
+    def __init__(self, password='', save_path=None, progress_rules=None, progress_path=None, event_rules=(), build_id=None, reverse_parity=False, reverse_partial_death=False, reverse_owner_escape=False,reverse_strict_skill=False,reverse_item1=False,reverse_owner_terminal=False,reverse_enabled=False):
+        reverse_flags=(reverse_enabled,reverse_parity,reverse_partial_death,reverse_owner_escape,
+                       reverse_strict_skill,reverse_item1,reverse_owner_terminal)
+        if any(type(v) is not bool for v in reverse_flags):raise ValueError('reverse flags must be booleans')
+        if not reverse_enabled and any(reverse_flags[1:]):raise ValueError('private reverse lane must be explicitly enabled')
+        self.reverse_enabled=reverse_enabled
         self.password = password
         if build_id is not None and (not isinstance(build_id,str) or not re.fullmatch(r"[a-f0-9]{64}",build_id)):
             raise ValueError("invalid compatibility fingerprint")
@@ -45,9 +51,35 @@ class Session:
         self.guest_character=GuestCharacter()
         self.dialogue=Dialogue()
         self.solo=SoloBattle()
+        self.reverse=ReverseBattle(parity_enabled=reverse_parity,partial_death_enabled=reverse_partial_death,owner_escape_enabled=reverse_owner_escape,strict_skill_enabled=reverse_strict_skill,item1_enabled=reverse_item1,owner_terminal_enabled=reverse_owner_terminal)
         self.battle = None
         self.observed_battle = BattleObservation()
         self.battle_input = BattleInputQueue()
+
+    async def commit_local_checkpoint(self,repo,generation):
+        # Local host bridge only: validate and commit under the command lock.
+        async with self.lock:
+            self.reverse.sync(self)
+            if (self.online()!={1,2} or self.solo.locked() or self.reverse.host_locked(self) or
+                self.reverse.settlement_locked(self) or self.observed_battle.state=='active' or
+                (self.battle is not None and self.battle.status=='active') or
+                self.event_intents.snapshot() is not None or self.dialogue.value is not None or
+                self.guest_character.snapshot()['equip_request'] is not None or self.battle_input.pending is not None):
+                raise ValueError('checkpoint session not idle')
+            if repo.rules!=self.progress.rules:raise ValueError('checkpoint repository schema differs from session')
+            # The local host stages the complete allowlisted snapshot. Live
+            # progress includes only keys actually synchronized so far. The
+            # repository requires the entire exact schema; every live key and
+            # the revision must still match. Leave unobserved values out of the
+            # active session; they are restored only from the committed save.
+            meta=repo.read_meta(generation)
+            if (meta['world_revision']!=self.progress.revision or
+                any(meta['world'][k]!=v for k,v in self.progress.values.items()) or
+                self.guest_bag.bag is None or meta.get('guest_bag')!=self.guest_bag.bag or
+                self.guest_character.value is None or meta.get('guest_character')!=self.guest_character.value):
+                raise ValueError('checkpoint staged state is stale')
+            # No await between validation and bounded local atomic publication.
+            return repo.commit(generation)
 
     def snapshot(self):
         return {'type': 'snapshot', 'revision': self.revision, 'players': [
@@ -60,15 +92,29 @@ class Session:
 
     def command(self, player, msg):
         kind=msg['type']
+        if kind in REVERSE_COMMANDS:
+            if not self.reverse_enabled:raise CommandError('private reverse lane disabled')
+            return self.reverse.command(player.slot,msg,self)
+        self.reverse.sync(self)
+        if self.reverse.phase=='escape_committed' and kind in ('solo_ack','solo_request','solo_approve','solo_death_start','solo_death_release'):
+            raise CommandError('host must import own escape result before normal solo acknowledgement')
+        if self.reverse.settlement_locked(self) and kind in ('solo_request','solo_approve','solo_finish','solo_ack','solo_cancel','solo_death_start','solo_death_release'):
+            raise CommandError('reverse joint settlement owns native lease until both imports')
+        if self.reverse.host_locked(self) and player.slot==1:
+            if kind in ('battle_start','battle_action','world_patch','progress_set','dialogue_cursor') or (kind=='battle_observe' and msg.get('event') in ('start','join','host_join')) or (kind=='dialogue_report' and msg.get('active') is True):
+                raise CommandError('host reserved for reverse native join')
         if kind=='solo_context':return self.solo.context(player.slot,msg)
         if kind=='solo_death_start':return self.solo.death_start(player.slot,msg,self)
         if kind=='solo_death_release':return self.solo.death_release(player.slot,msg,self)
         if kind=='solo_death_ack':return self.solo.death_ack(player.slot,msg)
         if kind=='solo_request':return self.solo.request(player.slot,msg,self)
         if kind=='solo_approve':return self.solo.approve(player.slot,msg,self)
-        if kind=='solo_finish':return self.solo.finish(player.slot,msg,self)
-        if kind=='solo_ack':return self.solo.ack(player.slot,msg)
-        if kind=='solo_cancel':return self.solo.cancel(player.slot,msg)
+        if kind=='solo_finish':
+            changed=self.solo.finish(player.slot,msg,self);self.reverse.sync(self);return changed
+        if kind=='solo_ack':
+            changed=self.solo.ack(player.slot,msg);self.reverse.sync(self);return changed
+        if kind=='solo_cancel':
+            changed=self.solo.cancel(player.slot,msg);self.reverse.sync(self);return changed
         lease=self.solo.current()
         if lease is not None:
             if lease.get('kind')=='death' and kind in ('battle_start','battle_action'):
@@ -151,7 +197,10 @@ class Session:
             return changed
         raise ProtocolError('unknown message type')
 
-    def world_query(self,msg):
+    def world_query(self,msg,slot=None):
+        if msg['type'] in REVERSE_QUERIES:
+            if not self.reverse_enabled:raise CommandError('private reverse lane disabled')
+            return self.reverse.query(slot,msg,self)
         if msg['type']=='solo_status':return self.solo.snapshot()
         if msg['type']=='dialogue_status':
             host=self.players.get(1)
@@ -184,6 +233,12 @@ class Session:
             return {'type':'world_delta','latest':self.progress.revision,'delta':entries[0] if entries else None}
         raise CommandError('unknown world query')
 
+    def _disconnect_state(self,slot):
+        self.reverse.disconnect(slot,self)
+        if not self.reverse.settlement_locked(self):
+            self.solo.disconnect(slot)
+            self.reverse.sync(self)
+
     async def broadcast(self):
         # Called only while holding the session lock, so snapshots have a total order.
         self.revision += 1
@@ -196,6 +251,7 @@ class Session:
                 if isinstance(result, BaseException):
                     p.writer.close()
                     p.writer = None
+                    self._disconnect_state(p.slot)
                     changed = True
             if not changed:
                 return
@@ -260,8 +316,15 @@ class Session:
                         if self.battle and self.battle.status=='active':
                             await send(writer,{'type':'command_error','reason':'movement locked during battle'})
                             continue
+                        if player.slot==1 and self.reverse.host_locked(self) and player.pos is not None and any(pos[k]!=player.pos[k] for k in ('map_id','x','y')):
+                            await send(writer,{'type':'command_error','reason':'host position reserved for reverse native join'})
+                            continue
+                        if not self.reverse.owner_position_allowed(player.slot,pos,self):
+                            await send(writer,{'type':'command_error','reason':'owner position reserved or offmap during native departure'})
+                            continue
                         if player.pos is None or pos['seq'] > player.pos['seq']:
                             player.pos = pos
+                            self.reverse.owner_position_changed(player.slot,pos,self)
                             await self.broadcast()
                     elif msg['type'] == 'avatar':
                         try:
@@ -279,22 +342,23 @@ class Session:
                         if request is not None and (not isinstance(request,str) or not 1<=len(request)<=32 or not request.isascii() or not request.isalnum()):
                             raise ProtocolError('invalid request ID')
                         try:
-                            if msg['type'] in ('world_info','world_page','world_delta','event_status','battle_options','guest_bag_status','dialogue_status','guest_character_status','solo_status'):
+                            if msg['type'] in REVERSE_COMMANDS and request is None:raise CommandError('reverse command needs request ID')
+                            if msg['type'] in REVERSE_QUERIES or msg['type'] in ('world_info','world_page','world_delta','event_status','battle_options','guest_bag_status','dialogue_status','guest_character_status','solo_status'):
                                 if request is None:raise CommandError('world query needs request ID')
-                                response=self.world_query(msg)
+                                response=self.world_query(msg,player.slot)
                                 await send(writer,dict(response,request_id=request))
                                 continue
                             # Disk commits can be slow on a busy Windows drive.
                             # Keep the event loop responsive while the existing
                             # session lock preserves command order.
-                            if msg['type'] in ('progress_set','battle_action','world_patch','solo_finish'):
+                            if msg['type'] in ('progress_set','battle_action','world_patch','solo_finish','reverse_settle_host','reverse_settle_guest','reverse_partial_death_finish','reverse_host_only_owner_confirm','reverse_host_only_finish'):
                                 changed=await asyncio.to_thread(self.command,player,msg)
                             else:
                                 changed=self.command(player,msg)
                         except CommandError as exc:
                             await send(writer,{'type':'command_error','reason':str(exc),'request_id':request})
                         else:
-                            if changed:await self.broadcast()
+                            if changed and msg['type'] not in REVERSE_COMMANDS:await self.broadcast()
                             if request is not None:
                                 await send(writer,{'type':'command_result','request_id':request,'changed':changed})
         except ProtocolError as exc:
@@ -308,7 +372,7 @@ class Session:
             async with self.lock:
                 if player and player.writer is writer:
                     player.writer = None
-                    self.solo.disconnect(player.slot)
+                    self._disconnect_state(player.slot)
                     await self.broadcast()
             self.connections.discard(writer)
             writer.close()
