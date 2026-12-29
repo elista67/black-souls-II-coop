@@ -24,7 +24,10 @@ module BS2CoopReversePreview
     stats=BS2CoopReverseWire.stats(status)
     return nil unless obs && stats && obs[0].length==8 && obs[0][4]=='active' && stats[0].length==4 && stats[0][3]==obs[0][3]
     troop=obs[0][5].to_i
-    return nil unless troop>0 && $data_troops[troop]
+    return nil unless troop>0 && troop==status[:troop] && $data_troops[troop]
+    return nil unless defined?(BS2CoopReverseHostJoin) && BS2CoopReverseHostJoin.reviewed_encounter?(status[:origin][0],status[:event],troop)
+    multi=BS2CoopReverseHostJoin.multi_enemy_roster(status[:origin][0],status[:event],troop)
+    return nil if multi && $data_troops[troop].members.map{|m|[m.enemy_id,m.hidden]}!=multi.map{|id|[id,false]}
     actors=[];enemies=[]
     stats[1].each do |row|
       f=row.split("\t")
@@ -42,6 +45,7 @@ module BS2CoopReversePreview
     expected_indexes=detached ? [0] : [0,1]
     return nil unless actors.map{|a|a[0]}.sort==expected_ids.sort && actors.map{|a|a[1]}.sort==expected_indexes
     return nil if enemies.empty? || enemies.length>8 || enemies.map{|e|e[1]}.uniq.length!=enemies.length
+    return nil if multi && enemies.sort_by{|e|e[1]}.map{|e|e[0,2]}!=multi.each_with_index.map{|id,i|[id,i]}
     loc=obs[1].find{|row|row.start_with?('P' + "\t")}
     meta=nil
     if loc
@@ -66,7 +70,7 @@ module BS2CoopReversePreview
       end
     end
     return nil unless meta && BS2CoopReverseWire.same_status?(status)
-    {:lease=>status[:lease],:offer=>status[:offer],:seq=>obs[0][3].to_i,:phase=>status[:phase],:detached=>detached,:troop=>troop,:actors=>actors,:enemies=>enemies,:participation=>meta,:escape=>escape,:bgm=>cue}
+    {:lease=>status[:lease],:offer=>status[:offer],:seq=>obs[0][3].to_i,:phase=>status[:phase],:detached=>detached,:troop=>troop,:actors=>actors,:enemies=>enemies,:multi_enemy_roster=>multi,:participation=>meta,:escape=>escape,:bgm=>cue}
   end
   def self.host_input_alive?(id)
     snap=snapshot;meta=snap && snap[:participation]
@@ -226,6 +230,10 @@ class Scene_CoopReverseHostPreview < Scene_Base
       actor=$game_actors[@authority_to_local[row[0]]]
       raise 'Reverse actor mismatch' unless actor && $game_party.battle_members.include?(actor)
       setup_mirror_battler(actor,row)
+    end
+    if snap[:multi_enemy_roster]
+      expected=snap[:multi_enemy_roster].each_with_index.map{|id,i|[id,i]}
+      raise 'Reverse multi-enemy local troop mismatch' unless $game_troop.members.map{|e|[e.enemy_id,e.index]}==expected
     end
     snap[:enemies].each do |row|
       enemy=$game_troop.members[row[1]]

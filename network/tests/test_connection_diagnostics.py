@@ -310,7 +310,7 @@ class DiagnosticOutputTests(unittest.TestCase):
         self.assertNotIn('secret-address',diag.render_start_failure(OSError('secret-address')))
 
     def test_cli_no_network_by_default(self):
-        result=diag.Report('guest',False,diag.LocalResult('local-compatible'),diag.TcpResult('tcp-not-requested'))
+        result=diag.Report('guest',False,diag.LocalResult('local-compatible','manifest-matches'),diag.TcpResult('tcp-not-requested'))
         with patch('connection_diagnostics.diagnose',new_callable=AsyncMock,return_value=result) as run, redirect_stdout(io.StringIO()) as out:
             self.assertEqual(diag.main(['guest','--game','D:/synthetic']),0)
             run.assert_awaited_once_with('D:/synthetic','guest',False,'',False,False,38765)

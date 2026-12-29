@@ -30,8 +30,13 @@ from reverse_ipc import (read_reverse_command,encode_reverse_status,encode_rever
                          encode_reverse_settlement,encode_reverse_result,encode_reverse_parity,encode_reverse_escape_result,
                          encode_reverse_partial,encode_reverse_partial_reward,encode_reverse_owner,encode_reverse_current_bag,encode_reverse_item_status,encode_reverse_owner_terminal)
 from reverse_battle import LOCKED_PHASES
+from partner_hud import PeerDisplay, read_local, file_stamp
+from map_signal_ipc import read_signal_command,encode_signals
+from checkpoint_idle import read_native_idle
 
 POLL = 0.1
+HEARTBEAT_INTERVAL = 2.0
+HEARTBEAT_TIMEOUT = 10.0
 
 def write_atomic(path, content):
     # Unique temp file per process; each session needs its own directory.
@@ -117,7 +122,9 @@ def publish_receipt(path,msg):
     reason=msg.get('reason','').replace('\t',' ').replace('\n',' ')
     write_atomic(path,f'{req}\t{status}\t{reason}\n')
 
-async def run_bridge(host, port, name, folder, password='', resume=None, ready=None, progress_enabled=False,event_enabled=False,checkpoint_repo=None,build_id=None,resume_token_file=None,bag_enabled=False,dialogue_enabled=False,character_enabled=False,solo_enabled=False,reverse_enabled=False,reverse_parity_enabled=False,reverse_partial_death_enabled=False,reverse_owner_escape_enabled=False,reverse_item1_enabled=False,reverse_owner_terminal_enabled=False,checkpoint_commit=None):
+async def run_bridge(host, port, name, folder, password='', resume=None, ready=None, progress_enabled=False,event_enabled=False,checkpoint_repo=None,build_id=None,resume_token_file=None,bag_enabled=False,dialogue_enabled=False,character_enabled=False,solo_enabled=False,reverse_enabled=False,reverse_parity_enabled=False,reverse_partial_death_enabled=False,reverse_owner_escape_enabled=False,reverse_item1_enabled=False,reverse_owner_terminal_enabled=False,checkpoint_commit=None,checkpoint_idle_reporting=False,autosave_enabled=False):
+    if autosave_enabled and (not checkpoint_idle_reporting or checkpoint_repo is None or checkpoint_commit is None):
+        raise ValueError('autosave requires authoritative local checkpoint commit and native idle heartbeat')
     if reverse_parity_enabled and not reverse_enabled:raise ValueError('reverse parity requires reverse lane')
     if reverse_owner_escape_enabled and not reverse_parity_enabled:raise ValueError('owner escape requires private reverse parity')
     if reverse_partial_death_enabled and not reverse_parity_enabled:raise ValueError('partial death requires private reverse parity')
@@ -128,6 +135,15 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
     c=Client()
     incoming=folder/'position.tsv'
     avatar_file=folder/'avatar.tsv'
+    hud=PeerDisplay()
+    hud_local=folder/'hud-local.tsv'
+    hud_peer=folder/'hud-peer.tsv'
+    hud_stamp=file_stamp(hud_local)
+    def publish_hud(status):
+        # Optional display failures must never abort the gameplay bridge.
+        try:write_atomic(hud_peer,hud.encode(status,c.id or 0))
+        except OSError:pass
+    publish_hud('connecting')
     outgoing=folder/'peers.tsv'
     game_state=folder/'gameplay.json'
     command_file=folder/'command.tsv'
@@ -139,6 +155,12 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
     last_request=old['request_id'] if old else None
     pending=None
     tasks=[]
+    signal_command=folder/'signal-command.tsv'
+    signal_file=folder/'signals.tsv'
+    # Ignore all existing commands, including a fresh one from an earlier bridge.
+    write_atomic(signal_command,'')
+    write_atomic(signal_file,encode_signals('connecting',0))
+    signal_last=None
     progress_file=folder/'progress.tsv'
     patch_file=folder/'progress-patch.tsv'
     progress_receipt=folder/'progress-receipt.tsv'
@@ -161,6 +183,11 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
         checkpoint_seen={p.stem for p in checkpoint_repo.root.glob('coop-*.tsv')}
     reverse_status_known=not reverse_enabled
     checkpoint_writer=folder/'checkpoint-writer.tsv'
+    autosave_status=folder/'checkpoint-autosave.tsv'
+    monitor_file=folder/'checkpoint-monitor.tsv'
+    native_monitor=False
+    if autosave_enabled:write_atomic(autosave_status,'BS2AUTOSAVE1\tbusy\n')
+    if checkpoint_idle_reporting:write_atomic(monitor_file,'BS2CHECKPOINTMONITOR1\toff\n')
     def publish_checkpoint_writer(state):
         if checkpoint_repo is not None and checkpoint_commit is not None:
             write_atomic(checkpoint_writer,'BS2CHECKPOINTWRITER1\t'+state+'\n')
@@ -462,6 +489,60 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
             return response
         finally:
             progress_pending.pop(req,None)
+    async def signal_loop():
+        nonlocal signal_last
+        disabled=False
+        while True:
+            try:off=(folder/'signals-off.txt').exists() or (folder.parent/'bs2_coop_map_signals'/'signals-off.txt').exists()
+            except OSError:off=True
+            if off:
+                cmd=read_signal_command(signal_command)
+                if cmd:signal_last=cmd['signal_id'] # never replay a disabled cue
+                if not disabled:
+                    try:write_atomic(signal_file,encode_signals('offline',c.id))
+                    except OSError:pass
+                disabled=True
+                await asyncio.sleep(.5)
+                continue
+            disabled=False
+            cmd=read_signal_command(signal_command)
+            if cmd and cmd['signal_id']!=signal_last:
+                signal_last=cmd['signal_id']
+                try:await progress_request('signal_send',**cmd)
+                except (ProtocolError,asyncio.TimeoutError):pass # optional cue; nonfatal
+            start=time.monotonic()
+            try:
+                status=await progress_request('signal_status')
+                # Subtract full round trip conservatively; a delayed reply
+                # must not extend an expired cue's lifetime on the client.
+                row=status.get('signal')
+                if isinstance(row,dict) and type(row.get('remaining_ms')) is int:
+                    row=dict(row,remaining_ms=max(0,row['remaining_ms']-int((time.monotonic()-start)*1000)))
+                    status=dict(status,signal=row)
+            except (ProtocolError,asyncio.TimeoutError):
+                status=None
+            try:write_atomic(signal_file,encode_signals('online',c.id,status))
+            except OSError:pass # stale file will be hidden by map adapter
+            await asyncio.sleep(.5)
+
+    async def native_idle_loop():
+        sequence=0;last_idle=False
+        while True:
+            row=read_native_idle(folder/'checkpoint-idle.tsv')
+            # Send each advancing native sequence once. A stalled/replayed
+            # heartbeat never refreshes server TTL. Explicit busy on stale,
+            # invalid or backwards input. A native restart requires a new
+            # bridge/launch, rather than silently accepting a replay.
+            if row is not None and row[0]>sequence:
+                sequence,last_idle=row
+                await progress_request('checkpoint_native_idle',idle=last_idle)
+            elif last_idle and (row is None or row[0]<sequence or not row[1]):
+                await progress_request('checkpoint_native_idle',idle=False)
+                last_idle=False
+            if autosave_enabled and c.id==1:
+                result=await progress_request('checkpoint_ready')
+                write_atomic(autosave_status,'BS2AUTOSAVE1\t'+('ready' if result.get('ready') is True else 'busy')+'\n')
+            await asyncio.sleep(.2)
     async def dialogue_loop():
         last=0;last_cursor=None
         async def send_cursor(cursor):
@@ -652,6 +733,14 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
             await asyncio.sleep(.2)
     try:
         await c.connect(host,port,name,password,resume,build_id)
+        if checkpoint_idle_reporting:
+            # One role-local status query before starting concurrent socket
+            # readers. Ordinary sessions do not run the periodic monitor.
+            if c.id==2:
+                configured=await c.world_request('checkpoint_monitor')
+                native_monitor=configured.get('enabled') is True
+            elif c.id==1:native_monitor=bool(autosave_enabled)
+            write_atomic(monitor_file,'BS2CHECKPOINTMONITOR1\t'+('on' if native_monitor else 'off')+'\n')
         if resume_token_file is not None:
             write_atomic(Path(resume_token_file),c.token+'\n')
             print(f'Connected as player {c.id}; reconnect token stored locally.',flush=True)
@@ -659,19 +748,39 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
             print(f'Connected as player {c.id}; resume token (keep private): {c.token}',flush=True)
         if ready is not None:
             ready.set()
+        pong_received=asyncio.Event()
+        async def heartbeat_loop():
+            # This stays active even while the game is idle or its window loses
+            # focus. Cached snapshots alone do not prove TCP liveness.
+            while True:
+                pong_received.clear()
+                await send(c.writer,{'type':'ping'})
+                try:
+                    await asyncio.wait_for(pong_received.wait(),HEARTBEAT_TIMEOUT)
+                except TimeoutError:
+                    raise ProtocolError('connection heartbeat timed out') from None
+                await asyncio.sleep(HEARTBEAT_INTERVAL)
         async def from_game():
-            nonlocal last_request,pending
+            nonlocal last_request,pending,hud_stamp
             last=None
             last_avatar=None
             was_in_battle=False
             was_reverse_reserved=False
             was_owner_phase=None
             last_heartbeat=0.0
+            last_hud_send=0.0
             while True:
                 if c.snapshot is not None and time.monotonic()-last_heartbeat >= .5:
                     publish(outgoing,c,'online')
                     publish_gameplay(game_state,c,'online')
                     last_heartbeat=time.monotonic()
+                    publish_hud('online')
+                if time.monotonic()-last_hud_send >= .5:
+                    report=read_local(hud_local,hud_stamp)
+                    if report is not None:
+                        hud_stamp,data=report
+                        await send(c.writer,{'type':'hud_report','data':data})
+                        last_hud_send=time.monotonic()
                 b=(c.snapshot or {}).get('battle')
                 in_battle=bool(b and b['status']=='active')
                 if was_in_battle and not in_battle:last=None
@@ -709,7 +818,14 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
                     f=progress_pending[msg['request_id']]
                     if not f.done():f.set_result(msg)
                     continue
-                if msg['type']=='snapshot':
+                if msg['type']=='hud_peer':
+                    if hud.receive(msg,c.id):publish_hud('online')
+                    continue
+                if msg=={'type':'pong'}:
+                    pong_received.set()
+                elif msg['type']=='snapshot':
+                    hud.presence(c.snapshot,c.id)
+                    publish_hud('online')
                     publish(outgoing,c,'online')
                     publish_gameplay(game_state,c,'online')
                 elif msg['type'] in ('command_result','command_error') and msg.get('request_id') is not None:
@@ -718,7 +834,7 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
                         pending=None
                 elif msg['type']=='error':
                     raise ProtocolError(msg['reason'])
-        tasks=[asyncio.create_task(from_game()),asyncio.create_task(to_game())]
+        tasks=[asyncio.create_task(from_game()),asyncio.create_task(to_game()),asyncio.create_task(signal_loop()),asyncio.create_task(heartbeat_loop())]
         if c.id==2:tasks.append(asyncio.create_task(battle_option_loop()))
         if progress_enabled:tasks.append(asyncio.create_task(progress_loop()))
         if event_enabled:tasks.append(asyncio.create_task(event_loop()))
@@ -728,6 +844,7 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
         if solo_enabled:tasks.append(asyncio.create_task(solo_loop()))
         if reverse_enabled:tasks.append(asyncio.create_task(reverse_loop()))
         if checkpoint_repo is not None and c.id==1:tasks.append(asyncio.create_task(checkpoint_loop()))
+        if native_monitor:tasks.append(asyncio.create_task(native_idle_loop()))
         done,_=await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
         for task in done:
             task.result()
@@ -736,8 +853,11 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
             t.cancel()
         await asyncio.gather(*tasks,return_exceptions=True)
         await c.close()
+        publish_hud('offline')
         publish(outgoing,c,'offline')
         publish_gameplay(game_state,c,'offline')
+        try:write_atomic(signal_file,encode_signals('offline',c.id or 0))
+        except OSError:pass # optional display output
         if progress_enabled:write_atomic(progress_file,encode_progress('offline',c.id or 0,-1,{}))
         if event_enabled:write_atomic(event_file,encode_event_status('offline',c.id or 0))
         if bag_enabled:write_atomic(bag_state_file,encode_bag('offline',c.id or 0))
@@ -748,6 +868,8 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
         if character_enabled:write_atomic(character_file,encode_character('offline',c.id or 0))
         if solo_enabled:write_atomic(solo_file,encode_solo('offline',c.id or 0))
         publish_checkpoint_writer('busy')
+        if autosave_enabled:write_atomic(autosave_status,'BS2AUTOSAVE1\tbusy\n')
+        if checkpoint_idle_reporting:write_atomic(monitor_file,'BS2CHECKPOINTMONITOR1\toff\n')
         if reverse_enabled:
             for key in reverse_files:reverse_publish(key,'offline')
             if reverse_pending is not None:write_atomic(reverse_receipt,f'{reverse_pending}\tunknown\tconnection ended before receipt\n')

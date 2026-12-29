@@ -1,5 +1,6 @@
 """Static native gate and disposable launcher contract tests."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -17,7 +18,7 @@ ORDINARY=('bs2_coop_probe','bs2_coop_event_interaction','bs2_coop_shared_event',
 ROLE={'host':('bs2_coop_host_attack','bs2_coop_guest_slot','bs2_coop_checkpoint'),
       'guest':('bs2_coop_native_preview','bs2_coop_follow_host')}
 EXPECTED_REVERSE=('JOIN','ACTION','PARITY','ESCAPE','DEATH','PARTIAL','OWNER_ESCAPE','RAISE',
-                  'SKILL14','ITEM1','OWNER_TERMINAL','RAISE34','SKILL15','SKILL25')
+                  'SKILL14','ITEM1','OWNER_TERMINAL','RAISE34','SKILL15','SKILL25','SKILL28')
 
 class ReversePortableGateTests(unittest.TestCase):
     def test_native_modules_guard_entire_file_before_any_executable_code(self):
@@ -42,9 +43,12 @@ class ReversePortableGateTests(unittest.TestCase):
             for role in ROLE:
                 game=root/role;game.mkdir();(game/'Game.exe').touch()
                 (game/'Game.rgss3a').write_bytes(b'disposable fixture')
-                for name in ORDINARY+ROLE[role]:
-                    folder=game/'Mods'/name;folder.mkdir(parents=True)
-                    (folder/'main.rb').write_text('# test fixture')
+                files={}
+                for src in (ROOT/role/'Mods').glob('bs2_coop_*/main.rb'):
+                    name=src.parent.name; folder=game/'Mods'/name;folder.mkdir(parents=True)
+                    data=src.read_bytes(); (folder/'main.rb').write_bytes(data)
+                    files[name]=hashlib.sha256(data).hexdigest()
+                (game/'Mods'/'.bs2-coop-install.json').write_text(json.dumps({'role':role,'version':ps.BUILD_TAG.decode('ascii').removeprefix('BS2-coop-v'),'files':files}),encoding='utf-8')
                 work=root/(role+'-work')
                 inherited={'BS2_REVERSE_JOIN_PRIVATE':'1','BS2_REVERSE_UNRECOGNIZED_PRIVATE':'1',
                            'BS2_COOP_RESUME_GENERATION':'stale','BS2_COOP_CHECKPOINT_DIR':'stale',
@@ -56,11 +60,13 @@ class ReversePortableGateTests(unittest.TestCase):
                     for key in ('BS2_COOP_RESUME_GENERATION','BS2_COOP_RESUME_ENGINE_SHA256','BS2_COOP_RESUME_ENGINE_SIZE','BS2_COOP_CHECKPOINT_DIR','BS2_COOP_AUTO_JOIN'):
                         self.assertNotIn(key,env)
                     self.assertEqual(normal,hashlib.sha256(ps.BUILD_TAG+b':'+ps.EXPECTED_PATCHED.encode('ascii')).hexdigest())
-                    with self.assertRaisesRegex(ValueError,'required '+role+' mod missing'):
+                    module=game/'Mods'/NATIVE_REVERSE[role][0]/'main.rb'
+                    data=module.read_bytes();module.unlink()
+                    with self.assertRaisesRegex(ValueError,'installed co-op'):
                         ps.prepare(game,work,role,True)
-                    for name in NATIVE_REVERSE[role]:
-                        folder=game/'Mods'/name;folder.mkdir(parents=True)
-                        (folder/'main.rb').write_text('# test fixture')
+                    with self.assertRaisesRegex(ValueError,'installed co-op'):
+                        ps.prepare(game,work,role,False)
+                    module.write_bytes(data)
                     (ipc/'reverse-command.tsv').write_text('stale fixture')
                     _,_,_,env,reverse=ps.prepare(game,work,role,True)
                     self.assertNotEqual(reverse,normal)

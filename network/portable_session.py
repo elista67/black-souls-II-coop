@@ -14,11 +14,11 @@ from process_guard import guard_game
 from protocol import MAX_FRAME
 from connection_errors import ConnectionFailure, bind_error_code
 from server import Session
-BUILD_TAG=b'BS2-coop-v0.41-alpha'
+BUILD_TAG=b'BS2-coop-v0.42-alpha'
 REVERSE_BUILD_TAG=b':reverse-alpha-checkpoint-v1'
 # Explicit private experiment only; ordinary launch stays unchanged.
 REVERSE_ENV=('JOIN','ACTION','PARITY','ESCAPE','DEATH','PARTIAL','OWNER_ESCAPE',
-             'RAISE','SKILL14','ITEM1','OWNER_TERMINAL','RAISE34','SKILL15','SKILL25')
+             'RAISE','SKILL14','ITEM1','OWNER_TERMINAL','RAISE34','SKILL15','SKILL25','SKILL28')
 def reverse_bridge_options(enabled):
     return dict(reverse_enabled=enabled,reverse_parity_enabled=enabled,
                 reverse_partial_death_enabled=enabled,reverse_owner_escape_enabled=enabled,
@@ -53,14 +53,18 @@ def required_role_modules(role,reverse_alpha=False):
         required+=['bs2_coop_reverse_host_join','bs2_coop_reverse_wire','bs2_coop_reverse_preview'] if role=='host' else ['bs2_coop_reverse_owner','bs2_coop_reverse_departed_map']
     return tuple(required)
 def prepare(folder,work,role,reverse_alpha=False):
-    folder=Path(folder).resolve();work=Path(work).resolve()
+    # Imported lazily: diagnostics imports this module's launch constants.
+    # Validate exactly the role and native module bytes this release ships.
+    # Fail before clearing any IPC or creating the isolated work profile.
+    from connection_diagnostics import require_current_install
+    folder=require_current_install(folder,role);work=Path(work).resolve()
     if not (folder/'Game.exe').is_file():raise ValueError('Game.exe missing')
     for name in required_role_modules(role,reverse_alpha):
         if not (folder/'Mods'/name/'main.rb').is_file():raise ValueError('required '+role+' mod missing: '+name)
     fingerprint=game_fingerprint(folder,reverse_alpha)
     ipc=folder/'Mods'/'bs2_coop_probe'
     # Clear only our own transient files, not saves or game assets.
-    for name in ('position.tsv','avatar.tsv','event-report.tsv','event-command.tsv','guest-bag-offer.tsv','guest-bag-update.tsv','dialogue-out.tsv','dialogue-cursor.tsv','guest-character-offer.tsv','guest-character-update.tsv','guest-equip-command.tsv','solo-command.tsv'):
+    for name in ('position.tsv','avatar.tsv','hud-local.tsv','hud-peer.tsv','event-report.tsv','event-command.tsv','guest-bag-offer.tsv','guest-bag-update.tsv','dialogue-out.tsv','dialogue-cursor.tsv','guest-character-offer.tsv','guest-character-update.tsv','guest-equip-command.tsv','solo-command.tsv','signal-command.tsv','signals.tsv'):
         write_atomic(ipc/name,'')
     # Clear all known transient reverse rows even on normal launch; private
     # flags never inherit a previous session, and no stale offer may replay.
@@ -70,14 +74,14 @@ def prepare(folder,work,role,reverse_alpha=False):
                  'reverse-result-host.tsv','reverse-result-guest.tsv','reverse-parity.tsv',
                  'reverse-escape-result.tsv','reverse-partial.tsv','reverse-partial-reward.tsv',
                  'reverse-owner.tsv','reverse-owner-terminal.tsv','reverse-current-bag.tsv',
-                 'reverse-item-status.tsv','checkpoint-writer.tsv','checkpoint-result.tsv'):
+                 'reverse-item-status.tsv','checkpoint-writer.tsv','checkpoint-result.tsv','checkpoint-idle.tsv','checkpoint-autosave.tsv','checkpoint-monitor.tsv'):
         write_atomic(ipc/name,'')
     profile=work/'profile';temp=work/'temp'
     appdata=profile/'AppData'/'Roaming';local=profile/'AppData'/'Local'
     for p in (temp,profile,appdata,local):p.mkdir(parents=True,exist_ok=True)
     env=os.environ.copy()
     # These are role/selection specific, never implicit from a previous launch.
-    for key in ("BS2_COOP_RESUME_GENERATION","BS2_COOP_RESUME_ENGINE_SHA256","BS2_COOP_RESUME_ENGINE_SIZE","BS2_COOP_CHECKPOINT_DIR","BS2_COOP_AUTO_JOIN"):
+    for key in ("BS2_COOP_RESUME_GENERATION","BS2_COOP_RESUME_ENGINE_SHA256","BS2_COOP_RESUME_ENGINE_SIZE","BS2_COOP_CHECKPOINT_DIR","BS2_COOP_AUTO_JOIN","BS2_COOP_IDLE_REPORTING","BS2_COOP_AUTOSAVE"):
         env.pop(key,None)
     for key in list(env):
         if key.startswith('BS2_REVERSE_') and key.endswith('_PRIVATE'):env.pop(key,None)
@@ -90,6 +94,8 @@ def prepare(folder,work,role,reverse_alpha=False):
 async def host(args,password):
     addr=trusted_address(args.address)
     reverse_alpha=getattr(args,'reverse_alpha',False)
+    autosave=getattr(args,'autosave',False)
+    if type(autosave) is not bool:raise ValueError('autosave must be boolean')
     selected=None
     try:work_path=checkpoint_local_path(args.work)
     except CheckpointPathError as exc:raise CheckpointSelectionError('unsafe') from exc
@@ -103,8 +109,11 @@ async def host(args,password):
     s=Session(password,progress_rules=STORY_RULES,event_rules=ALL_EVENT_RULES,build_id=build,
               reverse_parity=reverse_alpha,reverse_partial_death=reverse_alpha,
               reverse_owner_escape=reverse_alpha,reverse_strict_skill=reverse_alpha,
-              reverse_item1=reverse_alpha,reverse_owner_terminal=reverse_alpha,reverse_enabled=reverse_alpha)
+              reverse_item1=reverse_alpha,reverse_owner_terminal=reverse_alpha,reverse_enabled=reverse_alpha,autosave_enabled=autosave)
     env['BS2_COOP_CHECKPOINT_DIR']=str(repo.root)
+    if autosave:
+        env['BS2_COOP_IDLE_REPORTING']='1'
+        env['BS2_COOP_AUTOSAVE']='1'
     if selected:
         # Re-read complete committed data before starting any listener or game.
         try:checkpoint=repo.seed(s.progress,selected.generation)
@@ -126,7 +135,7 @@ async def host(args,password):
     try:
         # Reserve host slot locally before exposing the private-network listener.
         ready=asyncio.Event()
-        task=asyncio.create_task(run_bridge('127.0.0.1',port,args.name,ipc,password=password,ready=ready,progress_enabled=True,event_enabled=True,checkpoint_repo=repo,build_id=build,resume_token_file=work/'host-token.txt',bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True,checkpoint_commit=s.commit_local_checkpoint if reverse_alpha else None,**reverse_bridge_options(reverse_alpha)))
+        task=asyncio.create_task(run_bridge('127.0.0.1',port,args.name,ipc,password=password,ready=ready,progress_enabled=True,event_enabled=True,checkpoint_repo=repo,build_id=build,resume_token_file=work/'host-token.txt',bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True,checkpoint_commit=s.commit_local_checkpoint if reverse_alpha or autosave else None,checkpoint_idle_reporting=autosave,autosave_enabled=autosave,**reverse_bridge_options(reverse_alpha)))
         await asyncio.wait_for(ready.wait(),5)
         if str(addr)!='127.0.0.1':
             try:
@@ -141,18 +150,20 @@ async def host(args,password):
         if lan:lan.close();await lan.wait_closed()
         listener.close();await listener.wait_closed();await s.close()
 async def guest(args,password):
+    if getattr(args,'autosave',False):raise ValueError('only host enables autosave')
     if getattr(args,'resume_checkpoint',None):raise ValueError('Only host can resume a checkpoint / Только хост загружает сохранение')
     addr=trusted_address(args.address)
     reverse_alpha=getattr(args,'reverse_alpha',False)
     folder,work,ipc,env,build=prepare(args.game,args.work,'guest',reverse_alpha)
     env['BS2_COOP_AUTO_JOIN']='1'
+    env['BS2_COOP_IDLE_REPORTING']='1'
     token_file=work/'guest-token.txt'
     resume=None
     if args.reconnect:
         resume=token_file.read_text(encoding='ascii').strip()
         if not 16<=len(resume)<=128:raise ValueError('invalid local reconnect token')
     ready=asyncio.Event()
-    task=asyncio.create_task(run_bridge(str(addr),args.port,args.name,ipc,password=password,resume=resume,ready=ready,progress_enabled=True,event_enabled=True,build_id=build,resume_token_file=token_file,bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True,**reverse_bridge_options(reverse_alpha)))
+    task=asyncio.create_task(run_bridge(str(addr),args.port,args.name,ipc,password=password,resume=resume,ready=ready,progress_enabled=True,event_enabled=True,build_id=build,resume_token_file=token_file,bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True,checkpoint_idle_reporting=True,**reverse_bridge_options(reverse_alpha)))
     try:
         # If connection fails immediately, don't start an offline game window.
         waiter=asyncio.create_task(ready.wait())
@@ -174,6 +185,7 @@ def main():
     p.add_argument('--name',default='Player')
     p.add_argument('--trusted-private-network',action='store_true',help='Confirm an existing trusted private LAN/VPN; never exposes public IP')
     p.add_argument('--reverse-alpha',action='store_true',help='Private experimental reverse native join; both players must opt in')
+    p.add_argument('--autosave',action='store_true',help='Opt in to conservative host-only co-op checkpoint autosave')
     p.add_argument('--resume-checkpoint')
     p.add_argument('--reconnect',action='store_true')
     a=p.parse_args()
@@ -181,6 +193,7 @@ def main():
     if not 1<=a.port<=65535:p.error('port must be 1..65535')
     if not addr.is_loopback and not a.trusted_private_network:p.error('explicit trusted private network confirmation required')
     if a.role=='guest' and a.resume_checkpoint:p.error('only host resumes a checkpoint')
+    if a.role=='guest' and a.autosave:p.error('only host enables autosave')
     if a.role=='host' and a.reconnect:p.error('host starts a new session')
     password=getpass.getpass('Session password (same on both computers): ')
     if not addr.is_loopback and len(password)<12:p.error('private network password must be at least 12 characters')

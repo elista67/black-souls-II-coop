@@ -25,6 +25,10 @@ SAFE_REASONS = {
     'host-bind-address-unavailable': 'host bind address unavailable',
     'host-bind-port-in-use': 'host bind port in use',
     'host-bind-other-error': 'host bind failed',
+    'manifest-unavailable': 'installed co-op version unknown; close the game and use Install/update or a clean disposable copy',
+    'manifest-role-mismatch': 'installed co-op role differs; choose the correct game copy',
+    'manifest-version-mismatch': 'installed co-op version differs; close the game and use Install/update',
+    'manifest-content-mismatch': 'installed co-op scripts differ; close the game and use Install/update or a clean disposable copy',
 }
 
 class ConnectionFailure(ProtocolError):

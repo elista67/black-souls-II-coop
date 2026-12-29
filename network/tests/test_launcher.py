@@ -27,7 +27,7 @@ class LauncherTests(unittest.TestCase):
     def test_console_reprompts_invalid_action_and_fields(self):
         with tempfile.TemporaryDirectory() as d:
             game=Path(d)/'game';game.mkdir();(game/'Game.exe').touch()
-            answers=['3','1',str(Path(d)/'missing'),'4','2',str(game),'wrong','y','not-ip','127.0.0.1','x'*25,'Host',str(game),'','missing','','','local-test']
+            answers=['3','1',str(Path(d)/'missing'),'4','2',str(game),'wrong','y','not-ip','127.0.0.1','x'*25,'Host',str(game),'','missing','','','','local-test']
             with patch('builtins.input',side_effect=answers),patch('launcher.run_plan') as launch,patch('builtins.print') as output:
                 console()
             launch.assert_called_once();plan,password=launch.call_args.args

@@ -24,12 +24,24 @@ module BS2CoopReverseOwner
     nil
   end
 
+  def self.multi_enemy_roster(map,event,troop)
+    return nil unless map==37 && event==8
+    {66=>[40,40],67=>[40,40,40]}[troop]
+  end
+  def self.reviewed_encounter?(map,event,troop)
+    (map==51 && [13,14].include?(event) && troop==1) || !!multi_enemy_roster(map,event,troop)
+  end
+  def self.native_multi_enemy_roster?(map,event,troop)
+    expected=multi_enemy_roster(map,event,troop);return true unless expected
+    db=$data_troops[troop]
+    return false unless db && db.members.map{|m|[m.enemy_id,m.hidden]}==expected.map{|id|[id,false]}
+    $game_troop && $game_troop.members.map{|b|[b.enemy_id,b.index]}==expected.each_with_index.map{|id,i|[id,i]}
+  end
   def self.eligible_local
     return nil unless defined?(BS2CoopSolo) && BS2CoopSolo.instance_variable_get(:@running)
     p = BS2CoopSolo.instance_variable_get(:@local)
     return nil unless p && p[:started] && p[:lease_id].is_a?(Integer) &&
-      (1..MAX_SEQ).include?(p[:lease_id]) && p[:map] == 51 &&
-      [13,14].include?(p[:event]) && p[:troop] == 1
+      (1..MAX_SEQ).include?(p[:lease_id]) && reviewed_encounter?(p[:map],p[:event],p[:troop])
     p
   rescue StandardError
     nil
@@ -104,7 +116,8 @@ module BS2CoopReverseOwner
   def self.begin_native
     p = eligible_local
     return unless p && $game_map && $game_troop && $game_party &&
-      $game_map.map_id == p[:map] && $game_troop.troop.id == p[:troop]
+      $game_map.map_id == p[:map] && $game_troop.troop.id == p[:troop] &&
+      native_multi_enemy_roster?(p[:map],p[:event],p[:troop])
     actors = $game_party.battle_members
     a = $game_party.leader
     return unless actors.length == 1 && a && actors[0].equal?(a) &&
@@ -166,7 +179,8 @@ module BS2CoopReverseOwner
     actors = $game_party.battle_members
     enemies = $game_troop.members
     ids = owner_departed? ? [@join[:candidate][:id]] : (@join && @join[:inserted] ? [@owner,@join[:candidate][:id]] : [@owner])
-    return disable('unsupported_roster') unless actors.map{|b| b.id} == ids && enemies.length <= 8
+    return disable('unsupported_roster') unless actors.map{|b| b.id} == ids && enemies.length <= 8 &&
+      native_multi_enemy_roster?(@map,@event,@troop)
     aa = actors.map{|b| row(b,true)}
     ee = enemies.map{|b| row(b,false)}
     fields = ['stats',aa.empty? ? '-' : aa.join('|'),ee.empty? ? '-' : ee.join('|')]
@@ -1330,26 +1344,64 @@ module BS2CoopReverseOwner
   rescue StandardError
     []
   end
-  def self.private_skill14_enabled?
-    ENV['BS2_REVERSE_SKILL14_PRIVATE']=='1'
+  def self.private_single_skill_enabled?(id)
+    [14,28].include?(id) && ENV['BS2_REVERSE_SKILL'+id.to_s+'_PRIVATE']=='1'
   end
-  # Only the reviewed native single-enemy spell, not arbitrary skill IDs.
-  # The game has custom item/gold/HP spell costs; reject any such cost here.
+  def self.private_skill14_enabled?
+    private_single_skill_enabled?(14)
+  end
   def self.remote_skill14_targets(a)
-    return [] unless private_skill14_enabled? && action_live? && @join[:candidate] &&
-      a.equal?(@join[:candidate][:actor]) && a.alive? && ![a.attack_skill_id,a.guard_skill_id].include?(14)
+    remote_single_skill_targets(a,14)
+  end
+  # Exact original single-enemy IDs only. Native item/gold/HP costs and
+  # unreviewed shapes are rejected. Skill28 is the element-10 counterpart
+  # of skill14, with identical arithmetic formula and MP6 cost.
+  # The original QuickSkill scene retains a normal attack/skill selection
+  # marker after a non-quick action. Reject active, tagged or unknown markers,
+  # not the verified ordinary native data object itself.
+  def self.remote_quick_idle?(scene)
+    return false unless scene.is_a?(Scene_Battle)
+    return false if scene.instance_variable_get(:@hzm_vxa_quickSkill_active)
+    marker=scene.instance_variable_get(:@hzm_vxa_quickSkill_skill)
+    return true if marker.nil?
+    native=if marker.is_a?(RPG::Skill)
+      $data_skills[marker.id]
+    elsif marker.is_a?(RPG::Item)
+      $data_items[marker.id]
+    end
+    return false unless native.equal?(marker) && marker.respond_to?(:hzm_vxa_note_match) &&
+      defined?(HZM_VXA::QuickSkill::QUICK_KEYS)
+    !marker.hzm_vxa_note_match(HZM_VXA::QuickSkill::QUICK_KEYS)
+  rescue StandardError
+    false
+  end
+  def self.remote_single_skill_targets(a,id)
+    return [] unless private_single_skill_enabled?(id) && action_live? && @join[:candidate] &&
+      a.equal?(@join[:candidate][:actor]) && a.alive? && ![a.attack_skill_id,a.guard_skill_id].include?(id)
+    if id==28
+      return [] if owner_departed? || @owner_transition || a.confusion?
+      actors=$game_party.battle_members
+      scene=SceneManager.scene
+      return [] unless actors.length==2 && actors[0].id==@owner && actors[1].equal?(a) &&
+        remote_quick_idle?(scene)
+    end
     f=@join[:candidate][:profile][:fidelity];learned=a.instance_variable_get(:@skills)
-    return [] unless f[:learned].include?(14) && f[:skills].include?(14) && learned.is_a?(Array) &&
-      learned.include?(14) && a.skills.any?{|v|v.id==14}
-    item=$data_skills[14]
-    return [] unless item.is_a?(RPG::Skill) && item.id==14 && item.scope==1 && item.occasion==1 &&
+    return [] unless f[:learned].include?(id) && f[:skills].include?(id) && learned.is_a?(Array) &&
+      learned.include?(id) && a.skills.any?{|v|v.id==id}
+    item=$data_skills[id]
+    return [] unless item.is_a?(RPG::Skill) && item.id==id && item.scope==1 && item.occasion==1 &&
       item.stype_id==1 && item.mp_cost==6 && item.tp_cost==0 && item.hit_type==2 && item.success_rate==100 &&
       item.repeats==1 && item.tp_gain==0 && item.speed==0 && item.required_wtype_id1==0 && item.required_wtype_id2==0 &&
-      item.note.empty? && item.effects.empty? && item.damage.type==1 && item.damage.element_id==9 &&
+      item.note.empty? && item.effects.empty? && item.damage.type==1 && item.damage.element_id==(id==14 ? 9 : 10) &&
       item.damage.variance==20 && item.damage.critical==true
     formula=item.damage.formula
     return [] unless formula.is_a?(String) && formula.bytesize<=128 &&
       formula =~ /\A(?:[0-9.()+*\/\-\s]|[ab]\.(?:atk|def|mat|mdf|agi|luk|mhp|mmp|hp|mp))+\z/
+    if id==28
+      reviewed=$data_skills[14]
+      return [] unless reviewed.is_a?(RPG::Skill) && formula==reviewed.damage.formula &&
+        item.for_opponent? && item.need_selection?
+    end
     return [] unless item.item_cost==0 && a.skill_gold_cost(item)==0 && a.skill_hp_cost(item)==0 &&
       a.skill_mp_cost(item)==6 && a.skill_tp_cost(item)==0 && a.mp>=6 && a.usable?(item)
     $game_troop.alive_members.map{|e|e.index}.select{|i|i.is_a?(Integer) && (0..63).include?(i)}.uniq.sort.first(8)
@@ -1375,8 +1427,10 @@ module BS2CoopReverseOwner
     options[33]=raise_targets unless raise_targets.empty?
     raise34_targets=remote_raise34_targets(a)
     options[34]=raise34_targets unless raise34_targets.empty?
-    skill14_targets=remote_skill14_targets(a)
-    options[14]=skill14_targets unless skill14_targets.empty?
+    [14,28].each do |id|
+      single_targets=remote_single_skill_targets(a,id)
+      options[id]=single_targets unless single_targets.empty?
+    end
     [15,25].each do |id|
       all_targets=remote_all_skill_targets(a,id)
       options[id]=all_targets unless all_targets.empty?
@@ -1438,9 +1492,9 @@ module BS2CoopReverseOwner
         r[:options][skill]==[-1] && remote_all_skill_targets(a,skill)==[-1]
       return true
     end
-    if skill==14 && private_skill14_enabled? && skill!=r[:attack] && skill!=r[:guard]
-      raise 'remote skill14 target/cost/learned or native input stale' unless r[:action].item.equal?(r[:old_item]) &&
-        r[:options][14] && r[:options][14].include?(target) && remote_skill14_targets(a).include?(target)
+    if private_single_skill_enabled?(skill) && skill!=r[:attack] && skill!=r[:guard]
+      raise 'remote single-target skill or native input stale' unless r[:action].item.equal?(r[:old_item]) &&
+        r[:options][skill] && r[:options][skill].include?(target) && remote_single_skill_targets(a,skill).include?(target)
       return true
     end
     if skill==34 && private_raise34_enabled? && skill!=r[:attack] && skill!=r[:guard]
@@ -1499,10 +1553,10 @@ module BS2CoopReverseOwner
         a.set_skill(skill);a.target_index=-1
         actor=r[:actor];actor.last_skill.object=$data_skills[skill] if actor.respond_to?(:last_skill) && actor.last_skill
         log('REVERSE_NATIVE_REMOTE_ALL_SKILL_SELECTED',@lease_id,r[:id],actor.id,skill,-1)
-      elsif skill==14 && private_skill14_enabled? && skill!=r[:guard]
-        a.set_skill(14);a.target_index=target
-        actor=r[:actor];actor.last_skill.object=$data_skills[14] if actor.respond_to?(:last_skill) && actor.last_skill
-        log('REVERSE_NATIVE_REMOTE_SKILL14_SELECTED',@lease_id,r[:id],actor.id,14,target)
+      elsif private_single_skill_enabled?(skill) && skill!=r[:guard]
+        a.set_skill(skill);a.target_index=target
+        actor=r[:actor];actor.last_skill.object=$data_skills[skill] if actor.respond_to?(:last_skill) && actor.last_skill
+        log('REVERSE_NATIVE_REMOTE_SKILL'+skill.to_s+'_SELECTED',@lease_id,r[:id],actor.id,skill,target)
       elsif skill==34 && private_raise34_enabled? && skill!=r[:guard]
         a.set_skill(34);a.target_index=-1
         actor=r[:actor];actor.last_skill.object=$data_skills[34] if actor.respond_to?(:last_skill) && actor.last_skill
@@ -1653,7 +1707,7 @@ module BS2CoopReverseOwner
         if @victory[:partial] && @partial[:dead_slot]==2
           raise 'partial native guest recovery location changed' unless partial_recovery_equal?(nil)
         else
-          raise 'guest victory encounter map changed' unless $game_map.map_id==@map && [13,14].include?(@event)
+          raise 'guest victory encounter map changed' unless $game_map.map_id==@map && reviewed_encounter?(@map,@event,@troop)
         end
       key=[@map,@event,'D']
       unless @victory[:flag_applied]
@@ -1970,7 +2024,7 @@ module BS2CoopReverseOwner
     actors=$game_party.battle_members
     raise 'native both-dead roster is not exact' unless actors.map{|a|a.id}==[@owner,j[:candidate][:id]] && actors.all?{|a|a.hp==0 && a.dead?}
     raise 'remote selection/escape pending during native defeat' if @remote_input || @escape || @death
-    raise 'unreviewed native death encounter' unless @map==51 && [13,14].include?(@event) && @troop==1
+    raise 'unreviewed native death encounter' unless reviewed_encounter?(@map,@event,@troop)
     # Flush the actual killing action before the immediate all-HP0 stats and
     # proof. Native process_defeat may restore HP1 before battle_end(2).
     action_after(@action_in_flight) if @action_in_flight
@@ -2960,7 +3014,7 @@ module BS2CoopReverseOwner
   def self.pre_native_host_only_defeat
     d=@owner_departure;j=@join;h=j[:candidate][:actor]
     raise 'host-only actual native defeat unsafe' unless host_only_terminal_enabled? && action_live? && owner_departed? && !@owner_transition && !@remote_input && !@remote_item_pending && !d[:terminal_escape] && !d[:terminal_result] &&
-      $game_party.battle_members.map{|a|a.id}==[h.id] && h.hp==0 && h.dead? && $game_troop.members.any?{|e|e.hp>0} && owner_saved_part_equal?(d) && @map==51 && [13,14].include?(@event) && @troop==1
+      $game_party.battle_members.map{|a|a.id}==[h.id] && h.hp==0 && h.dead? && $game_troop.members.any?{|e|e.hp>0} && owner_saved_part_equal?(d) && reviewed_encounter?(@map,@event,@troop)
     action_after(@action_in_flight) if @action_in_flight
     raise 'host-only defeat HP0 stats capture failed' unless capture_stats(:host_only_defeat_stats)
     raise 'host-only defeat proof queue failed' unless enqueue(:host_only_defeat_proof,['host_only_defeat_proof',h.id,d[:id],@event,1])

@@ -19,6 +19,14 @@ from guest_character import GuestCharacter
 from dialogue import Dialogue
 from solo_battle import SoloBattle
 from reverse_battle import ReverseBattle,REVERSE_COMMANDS,REVERSE_QUERIES
+from partner_hud import relay_report, MIN_SEND_INTERVAL
+from map_signals import MapSignals
+import time
+from checkpoint_idle import NativeIdle
+
+# Established peers must send a complete frame within this monotonic deadline.
+# The production bridge sends regular pings even with no native game movement.
+ESTABLISHED_IDLE_TIMEOUT = 20.0
 
 @dataclass
 class Player:
@@ -28,14 +36,18 @@ class Player:
     writer: object = None
     pos: object = None
     avatar: object = None
+    hud_sent_at: object = None
 
 class Session:
-    def __init__(self, password='', save_path=None, progress_rules=None, progress_path=None, event_rules=(), build_id=None, reverse_parity=False, reverse_partial_death=False, reverse_owner_escape=False,reverse_strict_skill=False,reverse_item1=False,reverse_owner_terminal=False,reverse_enabled=False):
+    def __init__(self, password='', save_path=None, progress_rules=None, progress_path=None, event_rules=(), build_id=None, reverse_parity=False, reverse_partial_death=False, reverse_owner_escape=False,reverse_strict_skill=False,reverse_item1=False,reverse_owner_terminal=False,reverse_enabled=False,autosave_enabled=False):
         reverse_flags=(reverse_enabled,reverse_parity,reverse_partial_death,reverse_owner_escape,
                        reverse_strict_skill,reverse_item1,reverse_owner_terminal)
         if any(type(v) is not bool for v in reverse_flags):raise ValueError('reverse flags must be booleans')
         if not reverse_enabled and any(reverse_flags[1:]):raise ValueError('private reverse lane must be explicitly enabled')
         self.reverse_enabled=reverse_enabled
+        if type(autosave_enabled) is not bool:raise ValueError("autosave must be boolean")
+        self.autosave_enabled=autosave_enabled
+        self.native_idle=NativeIdle()
         self.password = password
         if build_id is not None and (not isinstance(build_id,str) or not re.fullmatch(r"[a-f0-9]{64}",build_id)):
             raise ValueError("invalid compatibility fingerprint")
@@ -55,16 +67,25 @@ class Session:
         self.battle = None
         self.observed_battle = BattleObservation()
         self.battle_input = BattleInputQueue()
+        self.map_signals=MapSignals()
+
+    def checkpoint_session_idle(self):
+        self.reverse.sync(self)
+        return (self.online()=={1,2} and not self.solo.locked() and not self.reverse.host_locked(self) and
+                not self.reverse.settlement_locked(self) and self.observed_battle.state!='active' and
+                not (self.battle is not None and self.battle.status=='active') and
+                self.event_intents.snapshot() is None and self.dialogue.value is None and
+                self.guest_character.snapshot()['equip_request'] is None and self.battle_input.pending is None)
+
+    def autosave_ready(self):
+        return bool(self.autosave_enabled and self.native_idle.ready() and self.checkpoint_session_idle() and
+                    self.guest_bag.bag is not None and self.guest_character.value is not None and
+                    self.guest_character.value['hp']>0)
 
     async def commit_local_checkpoint(self,repo,generation):
         # Local host bridge only: validate and commit under the command lock.
         async with self.lock:
-            self.reverse.sync(self)
-            if (self.online()!={1,2} or self.solo.locked() or self.reverse.host_locked(self) or
-                self.reverse.settlement_locked(self) or self.observed_battle.state=='active' or
-                (self.battle is not None and self.battle.status=='active') or
-                self.event_intents.snapshot() is not None or self.dialogue.value is not None or
-                self.guest_character.snapshot()['equip_request'] is not None or self.battle_input.pending is not None):
+            if not (self.autosave_ready() if self.autosave_enabled else self.checkpoint_session_idle()):
                 raise ValueError('checkpoint session not idle')
             if repo.rules!=self.progress.rules:raise ValueError('checkpoint repository schema differs from session')
             # The local host stages the complete allowlisted snapshot. Live
@@ -92,6 +113,12 @@ class Session:
 
     def command(self, player, msg):
         kind=msg['type']
+        if kind=='signal_send':return self.map_signals.submit(player.slot,msg,self.players)
+        if kind=='checkpoint_native_idle':
+            if set(msg)!={'type','request_id','idle'} or msg.get('request_id') is None or type(msg.get('idle')) is not bool:
+                raise CommandError('invalid native idle report')
+            if self.autosave_enabled:self.native_idle.report(player.slot,msg['idle'])
+            return False # no snapshot fan-out for heartbeat
         if kind in REVERSE_COMMANDS:
             if not self.reverse_enabled:raise CommandError('private reverse lane disabled')
             return self.reverse.command(player.slot,msg,self)
@@ -198,6 +225,13 @@ class Session:
         raise ProtocolError('unknown message type')
 
     def world_query(self,msg,slot=None):
+        if msg['type']=='signal_status':return self.map_signals.status(slot,msg,self.players)
+        if msg['type']=='checkpoint_monitor':
+            if slot not in (1,2) or set(msg)!={'type','request_id'}:raise CommandError('invalid checkpoint monitor query')
+            return {'type':'checkpoint_monitor','enabled':self.autosave_enabled}
+        if msg['type']=='checkpoint_ready':
+            if slot!=1 or set(msg)!={'type','request_id'}:raise CommandError('invalid checkpoint readiness query')
+            return {'type':'checkpoint_ready','ready':self.autosave_ready()}
         if msg['type'] in REVERSE_QUERIES:
             if not self.reverse_enabled:raise CommandError('private reverse lane disabled')
             return self.reverse.query(slot,msg,self)
@@ -234,6 +268,8 @@ class Session:
         raise CommandError('unknown world query')
 
     def _disconnect_state(self,slot):
+        self.map_signals.clear_active()
+        self.native_idle.disconnect(slot)
         self.reverse.disconnect(slot,self)
         if not self.reverse.settlement_locked(self):
             self.solo.disconnect(slot)
@@ -305,7 +341,7 @@ class Session:
                 player = await self.join(hello, writer)
                 await self.broadcast()
             while True:
-                msg = await receive(reader)
+                msg = await asyncio.wait_for(receive(reader), ESTABLISHED_IDLE_TIMEOUT)
                 if msg is None:
                     break
                 async with self.lock:
@@ -323,6 +359,8 @@ class Session:
                             await send(writer,{'type':'command_error','reason':'owner position reserved or offmap during native departure'})
                             continue
                         if player.pos is None or pos['seq'] > player.pos['seq']:
+                            if player.pos is None or player.pos['map_id']!=pos['map_id']:
+                                self.map_signals.clear_active()
                             player.pos = pos
                             self.reverse.owner_position_changed(player.slot,pos,self)
                             await self.broadcast()
@@ -335,6 +373,19 @@ class Session:
                             if data!=player.avatar:
                                 player.avatar=data
                                 await self.broadcast()
+                    elif msg['type'] == 'hud_report':
+                        # Display-only telemetry with server-assigned identity.
+                        # No snapshot/revision change, save or authoritative state.
+                        now=time.monotonic()
+                        if player.hud_sent_at is not None and now-player.hud_sent_at < MIN_SEND_INTERVAL:
+                            continue
+                        report=relay_report(msg,player.slot)
+                        if report is None:continue
+                        player.hud_sent_at=now
+                        peer=self.players.get(3-player.slot)
+                        if peer is not None and peer.writer is not None:
+                            try:await send(peer.writer,report)
+                            except (OSError,asyncio.TimeoutError,ProtocolError):pass
                     elif msg['type'] == 'ping':
                         await send(writer, {'type':'pong'})
                     else:
@@ -343,7 +394,7 @@ class Session:
                             raise ProtocolError('invalid request ID')
                         try:
                             if msg['type'] in REVERSE_COMMANDS and request is None:raise CommandError('reverse command needs request ID')
-                            if msg['type'] in REVERSE_QUERIES or msg['type'] in ('world_info','world_page','world_delta','event_status','battle_options','guest_bag_status','dialogue_status','guest_character_status','solo_status'):
+                            if msg['type'] in REVERSE_QUERIES or msg['type'] in ('world_info','world_page','world_delta','event_status','battle_options','guest_bag_status','dialogue_status','guest_character_status','solo_status','signal_status','checkpoint_monitor','checkpoint_ready'):
                                 if request is None:raise CommandError('world query needs request ID')
                                 response=self.world_query(msg,player.slot)
                                 await send(writer,dict(response,request_id=request))
@@ -358,7 +409,7 @@ class Session:
                         except CommandError as exc:
                             await send(writer,{'type':'command_error','reason':str(exc),'request_id':request})
                         else:
-                            if changed and msg['type'] not in REVERSE_COMMANDS:await self.broadcast()
+                            if changed and msg['type'] not in REVERSE_COMMANDS and msg['type']!='signal_send':await self.broadcast()
                             if request is not None:
                                 await send(writer,{'type':'command_result','request_id':request,'changed':changed})
         except ProtocolError as exc:

@@ -104,7 +104,10 @@ def render_report(report):
 
 def render_start_failure(exc):
     if isinstance(exc, ConnectionFailure):
-        return message(exc.code)
+        result=message(exc.code)
+        if exc.code.startswith('manifest-'):
+            result+='\nЗакрой игру, выбери «Установить / обновить». Если старая неуправляемая установка мешает, используй отдельную чистую копию игры. / Close the game and use Install/update. If an old unmanaged installation blocks updating, use a separate clean game copy.'
+        return result
     # No raw exceptions in this path: even OSError can embed identifiers.
     return message('start-other-error')
 
@@ -219,6 +222,12 @@ def _manifest_status(folder, role):
         names = {path.parent.name for path in source.glob('bs2_coop_*/main.rb')}
         if not names or type(value['files']) is not dict or set(value['files']) != set(names):
             return 'manifest-unavailable'
+        # An extra co-op module may shadow hooks from the exact release.
+        # Only names within this selected Mods directory are inspected; do
+        # not read contents outside the shipped co-op allowlist.
+        installed_names={path.name for path in (folder/'Mods').glob('bs2_coop_*')}
+        if installed_names!=names:
+            return 'manifest-content-mismatch'
         for name in sorted(names):
             supplied = value['files'][name]
             if type(supplied) is not str or len(supplied) != 64 or any(
@@ -232,6 +241,20 @@ def _manifest_status(folder, role):
         return 'manifest-matches'
     except (OSError, ValueError, UnicodeError, RecursionError):
         return 'manifest-unavailable'
+
+def require_current_install(game, role):
+    """Fail closed before launch writes IPC or opens a listener."""
+    if role not in ('host','guest'):
+        raise ValueError('invalid role')
+    try:
+        folder=_local_folder(game)
+    except (OSError,ValueError,TypeError):
+        raise ConnectionFailure('manifest-unavailable') from None
+    status=_manifest_status(folder,role)
+    if status!='manifest-matches':
+        raise ConnectionFailure(status)
+    return folder
+
 
 def local_preflight(game, role, reverse_alpha=False):
     """Reads only approved game folder metadata/files, no prepare()/save access."""
@@ -355,7 +378,7 @@ def main(argv=None):
                                 args.trusted_private_network,args.tcp_check,args.port))
     print(render_report(report))
     return 0 if (report.local.code == 'local-compatible' and
-        report.local.manifest in ('manifest-matches','manifest-unavailable') and
+        report.local.manifest == 'manifest-matches' and
         report.tcp.code in ('host-local-only','tcp-not-requested','tcp-accepted')) else 1
 
 if __name__ == '__main__':

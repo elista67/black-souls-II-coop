@@ -13,7 +13,10 @@ from guest_character import validate_character
 from gameplay import CommandError
 from protocol import integer,MAX_FRAME
 
-REVERSE_EVENTS=frozenset(((51,13,1),(51,14,1)))
+# This narrow multi-enemy scope was inspected against the local native game data.
+# Multiple members may share an enemy database ID; index is the identity.
+REVERSE_MULTI_ENEMY_TROOPS={(37,8,66):(40,40),(37,8,67):(40,40,40)}
+REVERSE_EVENTS=frozenset(((51,13,1),(51,14,1))) | frozenset(REVERSE_MULTI_ENEMY_TROOPS)
 OFFER_TTL=15.0
 OWNER_TRANSITION_TTL=15.0
 OWNER_PHASES=('owner_escape_reserved','owner_departed','owner_rejoin_permitted')
@@ -69,6 +72,15 @@ class ReverseBattle:
         if not isinstance(origin,list) or len(origin)!=3 or origin[0]!=r['map_id'] or not all(integer(v,0,99999) for v in origin[1:]):
             return None
         return r
+    def _validate_encounter_stats(self,value):
+        stats=validate_stats(value)
+        if self.origin:
+            expected=REVERSE_MULTI_ENEMY_TROOPS.get((self.origin[0],self.event_id,self.troop))
+            if expected is not None:
+                roster=[(row[0],row[1]) for row in stats['enemies']]
+                if roster!=[(ident,index) for index,ident in enumerate(expected)]:
+                    raise CommandError('reverse multi-enemy roster must match reviewed troop')
+        return stats
     def _drop_offer(self,outcome):
         if self.offer:
             self.last_offer={'id':self.offer['id'],'outcome':outcome}
@@ -161,7 +173,7 @@ class ReverseBattle:
             proof=self.owner_terminal_proof
             if (proof['result']!=2 or event!='stats' or proof.get('native_cleanup_seq')):
                 raise CommandError('host-only terminal proof holds observation until native end')
-            stats=validate_stats(msg.get('stats'));rows=stats['actors'];before=proof['stats']
+            stats=self._validate_encounter_stats(msg.get('stats'));rows=stats['actors'];before=proof['stats']
             if (len(rows)!=1 or rows[0][0]!=self._host_actor() or rows[0][1]!=0 or rows[0][2] not in (0,1) or
                     rows[0][3:]!=before['actors'][0][3:] or stats['enemies']!=before['enemies']):
                 raise CommandError('host-only native defeat cleanup changed roster/HP or enemies')
@@ -192,13 +204,17 @@ class ReverseBattle:
                 raise CommandError('reverse native defeat proof unavailable')
             msg=dict(msg,guest_actor=self._host_actor())
         if event=='stats':
-            stats=validate_stats(msg.get('stats'));rows=stats['actors'];ids={row[0] for row in rows}
+            stats=self._validate_encounter_stats(msg.get('stats'));rows=stats['actors'];ids={row[0] for row in rows}
             expected={self.owner_actor} if self.phase!='owner_departed' else {self._host_actor()}
             if self.phase in ('permitted','joined'):expected.add(self._host_actor())
             if ((self.owner_actor not in ids and self.phase!='owner_departed') or len(ids)!=len(rows) or not ids.issubset(expected) or
                     self.phase in ('joined','owner_departed') and ids!=expected or
                     self.phase=='owner_departed' and rows[0][1]!=0):
                 raise CommandError('reverse stats roster does not match permitted native actors')
+        if event=='action' and msg.get('side')=='enemy':
+            expected=REVERSE_MULTI_ENEMY_TROOPS.get((self.origin[0],self.event_id,self.troop))
+            if expected is not None and (not integer(msg.get('subject'),1,999999) or msg['subject'] not in expected):
+                raise CommandError('reverse action enemy not in reviewed native troop')
         if event=='action' and msg.get('side')=='actor':
             allowed={self.owner_actor} if self.phase!='owner_departed' else {self._host_actor()}
             if self.phase=='joined':allowed.add(self._host_actor())
@@ -341,6 +357,15 @@ class ReverseBattle:
     def _item_qty(self):
         bag=self._current_host_bag()
         return next((v[2] for v in bag['entries'] if v[:2]==['item',1]),0) if bag else 0
+    def _skill28_targets(self):
+        """Only a fresh joined roster permits the reviewed MP6 spell."""
+        stats=self.observed.stats or {};rows=stats.get('actors',[])
+        if (self.phase!='joined' or self.observed.stats_seq!=self.observed.seq or len(rows)!=2 or
+                [r[0] for r in rows]!=[self.owner_actor,self._host_actor()] or [r[1] for r in rows]!=[0,1] or
+                rows[1][2]<=0 or rows[1][4]<6):
+            return set()
+        return {r[1] for r in stats.get('enemies',[]) if r[2]>0}
+
     def _strict_native_options(self,opts):
         p=self.offer;stats=self.observed.stats
         if not p or not stats or not isinstance(opts,list) or not opts:
@@ -364,8 +389,9 @@ class ReverseBattle:
             elif kind=='skill':
                 if sid==f['attack']:allowed=enemies
                 elif sid==f['guard']:allowed={-1}
-                elif sid in (14,15,25,33,34) and sid in f['skills'] and sid in f['learned']:
+                elif sid in (14,15,25,28,33,34) and sid in f['skills'] and sid in f['learned']:
                     if sid==14:allowed=enemies
+                    elif sid==28:allowed=self._skill28_targets()
                     elif sid==15:allowed={-1} if self.phase=='joined' and all_ally_heal else set()
                     elif sid==25:allowed={-1} if self.phase=='joined' and enemies else set()
                     elif sid==33:allowed=dead_allies
@@ -415,9 +441,18 @@ class ReverseBattle:
             return self.input.open(1,msg,self.observed,{1,2})
         if kind=='reverse_input_choose':
             if slot!=1:raise CommandError('only host chooses reverse input')
+            if (self.strict_skill_enabled and msg.get('kind')=='skill' and msg.get('item')==28 and
+                    28 not in (self.offer['fidelity']['attack'],self.offer['fidelity']['guard'])):
+                target=msg.get('target')
+                if not integer(target,0,63) or target not in self._skill28_targets():
+                    raise CommandError('native skill28 target/caster no longer available')
             return self.input.choose(2,msg,self.observed,{1,2})
         if slot!=2:raise CommandError('only native guest finishes reverse input')
         pending=self.input.pending
+        if (self.strict_skill_enabled and msg.get('accepted') is True and pending and pending['choice'] and
+                pending['choice'][:2]==['skill',28] and 28 not in (self.offer['fidelity']['attack'],self.offer['fidelity']['guard']) and
+                pending['choice'][2] not in self._skill28_targets()):
+            raise CommandError('native skill28 target/caster no longer available')
         is_escape=bool(pending and pending['choice'] and pending['choice'][0]=='escape' and msg.get('accepted') is True)
         is_item=bool(pending and pending['choice'] and pending['choice'][0]=='item' and msg.get('accepted') is True)
         if is_item:
@@ -477,11 +512,16 @@ class ReverseBattle:
             self.observed.apply(dict(seq=self.observed.seq+1,event='escape_failed',guest_actor=attempt['actor']))
             self.last_escape_failure={'report':copy.deepcopy(report)}
             self.escape_attempt=None;return True
-        stats=validate_stats(msg.get('stats'));rows=stats['actors']
+        stats=self._validate_encounter_stats(msg.get('stats'));rows=stats['actors']
         if len(rows)!=1 or rows[0][0]!=self.owner_actor or rows[0][2]<=0:
             raise CommandError('successful escape must retain one living native owner')
         old_stats=self.observed.stats or {};old_enemies=old_stats.get('enemies',[])
-        if {row[0] for row in old_enemies}!={row[0] for row in stats['enemies']}:
+        # Keep legacy identity behavior for reviewed single-enemy troop1.
+        # New same-ID groups must retain all indexed native members.
+        if self.origin and (self.origin[0],self.event_id,self.troop) in REVERSE_MULTI_ENEMY_TROOPS:
+            same_roster=[row[:2] for row in old_enemies]==[row[:2] for row in stats['enemies']]
+        else:same_roster={row[0] for row in old_enemies}=={row[0] for row in stats['enemies']}
+        if not same_roster:
             raise CommandError('native escape cannot change enemy roster')
         part={'bag':validate_bag(msg.get('bag')),'character':validate_character(msg.get('character'))}
         self._no_reward(part,p['character'],self._current_host_bag())
@@ -655,7 +695,7 @@ class ReverseBattle:
         if t is None:return self._owner_report_replay(msg)
         if type(msg.get('success')) is not bool or msg.get('native_escape') is not True:
             raise CommandError('native owner escape result proof required')
-        stats=validate_stats(msg.get('stats'));rows=stats['actors'];success=msg['success']
+        stats=self._validate_encounter_stats(msg.get('stats'));rows=stats['actors'];success=msg['success']
         expected={self._host_actor()} if success else {self.owner_actor,self._host_actor()}
         if (len(rows)!=len(expected) or {r[0] for r in rows}!=expected or any(r[2]<=0 for r in rows) or
                 not self._same_host_enemies(t['stats'],stats,0 if success else 1)):
@@ -717,7 +757,7 @@ class ReverseBattle:
         d=self.owner_departure
         if not d or not integer(msg.get('departure_id'),d['id'],d['id']) or msg.get('native_applied') is not True or not self._owner_near(session):
             raise CommandError('native owner rejoin proof required')
-        stats=validate_stats(msg.get('stats'));rows=stats['actors']
+        stats=self._validate_encounter_stats(msg.get('stats'));rows=stats['actors']
         owner=next((r for r in rows if r[0]==self.owner_actor),None)
         if (len(rows)!=2 or {r[0] for r in rows}!={self.owner_actor,self._host_actor()} or any(r[2]<=0 for r in rows) or
                 not owner or owner[1]!=0 or owner[2]!=d['state']['character']['hp'] or owner[4]!=d['state']['character']['mp'] or
@@ -773,7 +813,7 @@ class ReverseBattle:
                 not integer(msg.get('host_actor'),a['actor'],a['actor']) or self.observed.seq!=a['seq']):
             raise CommandError('host-only native escape proof mismatch')
         self._seq(msg)
-        stats=validate_stats(msg.get('stats'));rows=stats['actors'];before=a['stats'];old=before['actors'][0]
+        stats=self._validate_encounter_stats(msg.get('stats'));rows=stats['actors'];before=a['stats'];old=before['actors'][0]
         if (len(rows)!=1 or rows[0][0:6]!=old[0:6] or rows[0][2]<=0 or stats['enemies']!=before['enemies']):
             raise CommandError('host-only escape changed native HP/MP or enemy roster')
         obs=copy.deepcopy(self.observed)

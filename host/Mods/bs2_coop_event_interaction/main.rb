@@ -13,6 +13,7 @@ module BS2CoopEventInteraction
   PICKUP_POSITIONS={[29,19]=>[1,8],[37,55]=>[60,40],[37,56]=>[55,61],[37,58]=>[16,59],[37,59]=>[12,57],[37,60]=>[21,39],[37,61]=>[42,40],[37,62]=>[10,24],[37,63]=>[25,29],[37,64]=>[45,25],[37,65]=>[62,26],[37,66]=>[34,25],[37,67]=>[56,11],[37,69]=>[38,8],[37,70]=>[15,8],[37,72]=>[9,10],[37,73]=>[22,8],[37,74]=>[7,33],[47,12]=>[21,4],[47,13]=>[21,16],[47,14]=>[2,5],[47,15]=>[1,17],[47,16]=>[7,23],[51,61]=>[16,44],[51,62]=>[22,44],[51,63]=>[15,17],[51,64]=>[5,31],[51,65]=>[23,25],[52,27]=>[16,37],[53,22]=>[5,68],[53,23]=>[43,70],[53,24]=>[51,49],[53,25]=>[49,69],[53,26]=>[22,46],[53,27]=>[26,53],[53,28]=>[31,65],[53,29]=>[22,56],[53,57]=>[53,24],[53,59]=>[28,59],[53,60]=>[27,53]}
   STAGED_QUEST_PAGES={[51,95]=>[[0,[121,241,250,101,401,101,401,401,401,102,402,101,401,250,101,401,401,101,401,401,401,212,205,505,505,505,505,505,505,505,505,505,505,505,230,121,0,404,121,0],[[121,[7,7,0]],[121,[108,108,0]],[121,[7,7,1]]]]],[51,96]=>[[1,[205,505,505,212,121,0],[[121,[109,109,0]]]]],[51,97]=>[[1,[205,505,505,212,121,0],[[121,[109,109,0]]]]]}
   QUEST_PAGES.merge!(STAGED_QUEST_PAGES)
+  QUEST_PAGES[[1,6]] << [1,[250,101,401,0],[]]
   QUEST_PAGES[[101,16]]=[
     [0,[123,0],[[123,['A',0]]]],[0,[123,0],[[123,['B',0]]]],[0,[123,0],[[123,['C',0]]]],[0,[123,0],[[123,['D',0]]]],
     [0,[128,128,121,0],[[121,[506,506,0]]]]
@@ -359,6 +360,63 @@ module BS2CoopEventInteraction
     false
   end
   # Early m37 NPC dialogue: original temporary presentation flag only.
+  # Map1/e6: only the reviewed shared text pages can be proxied. The
+  # highest native condition wins; private routes remain excluded. Verify
+  # the active page AND list identity to reject stale pre-refresh pages.
+  def self.map1_e6_stage(e)
+    source=e.instance_variable_get(:@event)
+    page=e.instance_variable_get(:@page)
+    list=e.instance_variable_get(:@list)
+    return nil unless source && source.id==6 && [source.x,source.y]==[20,53] &&
+      [e.x,e.y]==[20,53] && !e.instance_variable_get(:@erased) && source.pages.length==7 &&
+      e.instance_variable_get(:@trigger)==1 && page && list.equal?(page.list)
+    expected=[[],[:self,'A'],[:self,'B'],[:switch,27],[:item,68],[:item,47],[:self,'C']]
+    source.pages.each_with_index do |candidate,index|
+      c=candidate.condition
+      return nil unless candidate.trigger==1 && candidate.priority_type==1 && candidate.move_type==0 && !candidate.through
+      return nil if [c.switch2_valid,c.variable_valid,c.actor_valid].any?
+      flags=[]
+      flags+=[:switch,c.switch1_id] if c.switch1_valid
+      flags+=[:self,c.self_switch_ch] if c.self_switch_valid
+      flags+=[:item,c.item_id] if c.item_valid
+      return nil unless flags==expected[index]
+    end
+    return nil unless $game_party && $data_items && $data_items[47] && $data_items[68]
+    stage=if $game_self_switches[[1,6,'C']]
+      6
+    elsif $game_party.has_item?($data_items[47])
+      5
+    elsif $game_party.has_item?($data_items[68])
+      4
+    elsif $game_switches[27]
+      3
+    elsif $game_self_switches[[1,6,'B']]
+      2
+    elsif $game_self_switches[[1,6,'A']]
+      1
+    else
+      0
+    end
+    page.equal?(source.pages[stage]) ? stage : nil
+  rescue StandardError
+    nil
+  end
+  def self.map1_e6_shared_page?(e,list,trigger)
+    stage=map1_e6_stage(e)
+    return false unless [0,1,3].include?(stage) && quest_page?(list,1,6,trigger)
+    codes=stage==3 ? [250,101,401,0] : [250,101,401,123,0]
+    return false unless list.map{|cmd|[cmd.code,cmd.indent]}==codes.map{|code|[code,0]}
+    return false unless list.equal?(e.instance_variable_get(:@list)) && list[-1].parameters==[]
+    audio=list[0].parameters
+    return false unless audio.length==1 && audio[0].is_a?(RPG::SE) && audio[0].volume==80 && audio[0].pitch==100
+    text=list[1].parameters
+    return false unless text.length==4 && text[0].is_a?(String) && text[1..-1]==[0,1,2]
+    body=list[2].parameters
+    return false unless body.length==1 && body[0].is_a?(String)
+    stage==3 || list[3].parameters==[stage==0 ? 'A' : 'B',0]
+  rescue StandardError
+    false
+  end
   def self.map37_intro_page?(e,list,trigger)
     source=e.instance_variable_get(:@event)
     page=e.instance_variable_get(:@page)
@@ -396,6 +454,8 @@ module BS2CoopEventInteraction
     end
     if STAGED_QUEST_PAGES.has_key?([map,id])
       return :quest if staged_quest_page?(e,map,id,list,trigger)
+    elsif map==1 && id==6
+      return map1_e6_shared_page?(e,list,trigger) ? :quest : nil
     elsif map==101 && id==15
       return :quest if map101_transition_page?(e,map,id,list,trigger)
     else
@@ -490,6 +550,11 @@ module BS2CoopEventInteraction
     end
     return unless t && t[0]==$game_map.map_id && ALL_KEYS.include?([t[0],t[1]])
     return unless ($game_player.x-t[2]).abs+($game_player.y-t[3]).abs<=2
+    # F6 has no Game_Event#start hook: independently fail closed for
+    # stale/private Map1/e6 pages before the intent can be submitted.
+    if t[0]==1 && t[1]==6
+      return unless event_kind($game_map.events[6],1,6)==:quest
+    end
     kind=RULES.has_key?([t[0],t[1]]) ? :battle : :story
     @request_baseline=data[:result] ? data[:result][0] : 0
     submit('request',t[0],t[1],[t[0],t[1],kind])
@@ -501,10 +566,17 @@ module BS2CoopEventInteraction
     return false unless ALL_KEYS.include?([m,id])
     data=state
     return false if data && data[:role]==1
+    # Fail closed for this known mixed private/shared event, even if a
+    # later check raises; an arbitrary private command must not run.
+    reviewed=true if m==1 && id==6
     # The host's current reviewed page is authoritative. A guest may have
     # different local story flags, so a host-published target takes priority.
     remote=data && data[:targets].any?{|v|v[0]==m && v[1]==id}
     local=event_kind(event,m,id)
+    if m==1 && id==6 && local!=:quest
+      log('GUEST_MAP1_E6_HOST_ONLY',m,id)
+      return true
+    end
     if CONDITIONAL_DIALOGUES.has_key?([m,id]) && !remote && !local
       log('GUEST_CONDITIONAL_DIALOGUE_HOST_ONLY',m,id)
       return true
@@ -546,7 +618,8 @@ module BS2CoopEventInteraction
           end
           event=event_ready(map,id)
           guest_ok=etype!=:battle || (defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id)
-          if event && event_kind(event,map,id)==etype && peer_near?(map,event) && guest_ok
+          stage_ok=(map!=1 || id!=6) || (event && !meta[5].nil? && map1_e6_stage(event)==meta[5])
+          if event && event_kind(event,map,id)==etype && peer_near?(map,event) && guest_ok && stage_ok
             if etype==:staged_reward
               if grant_staged_reward(event)
                 log('HOST_EVENT_STARTED',map,id,meta[0],etype)
@@ -598,7 +671,8 @@ module BS2CoopEventInteraction
             accepted=false
           end
         end
-        submit('resolve',p[0],accepted ? 1 : 0,[p[0],accepted,map,id,etype])
+        stage=(accepted && map==1 && id==6) ? map1_e6_stage(e) : nil
+        submit('resolve',p[0],accepted ? 1 : 0,[p[0],accepted,map,id,etype,stage])
       end
     elsif guest_enabled?
       outcome=d[:result]
@@ -639,7 +713,7 @@ if defined?(Scene_Map) && Scene_Map.method_defined?(:update)
       result=bs2_event_interact_orig_update(*args,&block)
       t=(@bs2_event_interact_ticks||0)+1
       @bs2_event_interact_ticks=t
-      BS2CoopEventInteraction.request if Input.trigger?(:F6)
+      BS2CoopEventInteraction.request if Input.trigger?(:F6) && !(defined?(BS2CoopMapSignals) && BS2CoopMapSignals.capture_key?)
       BS2CoopEventInteraction.tick if t%12==1
       result
     end

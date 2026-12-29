@@ -31,12 +31,35 @@ module BS2CoopCheckpoint
   def self.valid_generation?(gen)
     gen.is_a?(String) && gen=~/\Acoop-[0-9]{14}-[0-9]{8}\z/
   end
+  # Default off, host-only. A new named generation is staged through the
+  # normal F5 path, not through ordinary DataManager.save_game. No automatic
+  # restore or file deletion. Limit auto stages to 24 per launch.
+  def self.autosave_tick
+    return unless ENV['BS2_COOP_AUTOSAVE']=='1' && ENV['BS2_COOP_IDLE_REPORTING']=='1'
+    now=Time.now
+    @autosave_due||=now+300
+    return if now<@autosave_due || (@autosave_count||0)>=24
+    # Limit IPC checks/retries to once every five seconds when due.
+    return if @autosave_check && now-@autosave_check>=0 && now-@autosave_check<5
+    @autosave_check=now
+    return unless defined?(BS2CoopProbe) && BS2CoopProbe.checkpoint_idle? && writer_idle?
+    p=File.join(File.dirname(ROOT),'bs2_coop_probe','checkpoint-autosave.tsv')
+    age=now-File.mtime(p)
+    return unless age>=0 && age<=0.9 && File.open(p,'rb'){|f|f.read(64)}=="BS2AUTOSAVE1\tready\n"
+    # Stage at most once per 300 seconds, even if the server rejects.
+    @autosave_due=now+300
+    @autosave_count=(@autosave_count||0)+1
+    gen=save
+    log('AUTOSAVE_STAGED',gen) if gen
+  rescue StandardError
+    nil
+  end
   def self.save
     return nil if (defined?(BS2CoopReversePreview) && BS2CoopReversePreview.active?) || (defined?(BS2CoopReverseHostJoin) && BS2CoopReverseHostJoin.busy?)
     return nil if defined?(BS2CoopHostDeath) && BS2CoopHostDeath.busy?
     return nil if defined?(BS2CoopSolo) && BS2CoopSolo.host_locked?
     dir=directory
-    return nil if ENV['BS2_REVERSE_JOIN_PRIVATE']=='1' && dir && !writer_idle?
+    return nil if (ENV['BS2_REVERSE_JOIN_PRIVATE']=='1' || ENV['BS2_COOP_AUTOSAVE']=='1') && dir && !writer_idle?
     return nil unless dir && defined?(BS2Progress) && BS2Progress.safe_map? &&
       defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id
     if defined?(BS2CoopEventInteraction)
@@ -221,7 +244,11 @@ if defined?(Scene_Map) && Scene_Map.method_defined?(:update)
     alias_method :bs2_checkpoint_orig_update,:update
     def update(*args,&block)
       result=bs2_checkpoint_orig_update(*args,&block)
-      BS2CoopCheckpoint.save if Input.trigger?(:F5)
+      if Input.trigger?(:F5)
+        BS2CoopCheckpoint.save
+      else
+        BS2CoopCheckpoint.autosave_tick
+      end
       result
     end
   end

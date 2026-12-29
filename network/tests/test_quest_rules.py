@@ -11,7 +11,7 @@ class QuestRuleTests(unittest.TestCase):
         self.assertEqual(len(STORY_RULES),89)
         self.assertEqual(STORY_RULES['v.11'],'int')
         self.assertTrue(QUEST_EVENTS<=ALL_EVENT_RULES)
-        self.assertEqual(sum(map(len,QUEST_PAGES.values())),14)
+        self.assertEqual(sum(map(len,QUEST_PAGES.values())),15)
         self.assertIn('V\tv.11\t3',encode_progress('online',1,1,{'v.11':3}))
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/'patch.tsv';path.write_text('quest\t0\nv.11\t3\n')

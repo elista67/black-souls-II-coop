@@ -90,6 +90,10 @@ class Client:
     async def battle_action(self,battle_id,turn,action):
         await send(self.writer,{'type':'battle_action','battle_id':battle_id,'turn':turn,'action':action})
 
+    async def ping(self):
+        """Keep an idle session alive; the existing reader receives its pong."""
+        await send(self.writer,{'type':'ping'})
+
     async def next_message(self):
         msg = await receive(self.reader)
         if msg is None:
@@ -121,8 +125,13 @@ async def demo(args):
     async def display():
         while True:
             msg = await c.next_message()
-            print('\n', msg, flush=True)
+            if msg['type']!='pong':print('\n', msg, flush=True)
+    async def heartbeat():
+        while True:
+            await c.ping()
+            await asyncio.sleep(2)
     task = asyncio.create_task(display())
+    pulse = asyncio.create_task(heartbeat())
     try:
         while not task.done():
             line = await asyncio.to_thread(input, '> ')
@@ -147,8 +156,8 @@ async def demo(args):
     except (EOFError, KeyboardInterrupt):
         pass
     finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        task.cancel();pulse.cancel()
+        await asyncio.gather(task,pulse,return_exceptions=True)
         await c.close()
 
 if __name__ == '__main__':

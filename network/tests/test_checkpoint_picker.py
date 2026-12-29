@@ -154,12 +154,12 @@ class CheckpointPickerTests(unittest.TestCase):
     def test_actual_console_entrypoint_passes_exact_confirmed_generation(self):
         game=self.root/'game';game.mkdir();(game/'Game.exe').touch()
         stage_checkpoint(self.work,OLD);stage_checkpoint(self.work,NEW)
-        answers=['1',str(game),'2','y','127.0.0.1','Host',str(self.work),'2','y','n','local-password']
+        answers=['1',str(game),'2','y','127.0.0.1','Host',str(self.work),'2','y','n','n','local-password']
         with patch('builtins.input',side_effect=answers),patch('builtins.print'),patch('launcher.run_plan') as launch:
             console()
         plan,password=launch.call_args.args
         self.assertEqual(plan.resume_checkpoint,OLD);self.assertEqual(plan.checkpoint_fingerprint,verify_checkpoint_choice(self.work,OLD).fingerprint)
-        self.assertEqual(password,'local-password')
+        self.assertFalse(plan.autosave);self.assertEqual(password,'local-password')
         answers=['1',str(game),'2','y','127.0.0.1','Host',str(self.work),'q']
         with patch('builtins.input',side_effect=answers),patch('builtins.print'),patch('launcher.run_plan') as launch:
             console()

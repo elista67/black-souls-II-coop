@@ -58,6 +58,19 @@ module BS2CoopReverseHostJoin
       data.pop while data.length>old_size && data[-1].nil?
     end
   end
+  def self.multi_enemy_roster(map,event,troop)
+    return nil unless map==37 && event==8
+    {66=>[40,40],67=>[40,40,40]}[troop]
+  end
+  def self.reviewed_encounter?(map,event,troop)
+    (map==51 && [13,14].include?(event) && troop==1) || !!multi_enemy_roster(map,event,troop)
+  end
+  def self.reviewed_multi_enemy_data?(map,event,troop)
+    expected=multi_enemy_roster(map,event,troop);return true unless expected
+    db=$data_troops[troop]
+    db && db.members.map{|m|[m.enemy_id,m.hidden]}==expected.map{|id|[id,false]} &&
+      BS2CoopSolo.original_event?(map,event,troop)
+  end
   def self.safe_offer?(s)
     return false unless s && s[:phase]=='watching' && !s[:paused] && s[:lease]>0 && s[:seq]>0 && s[:origin][0]==$game_map.map_id
     return false unless ($game_player.x-s[:origin][1]).abs+($game_player.y-s[:origin][2]).abs<=5
@@ -77,7 +90,10 @@ module BS2CoopReverseHostJoin
     # A configured checkpoint directory requires a fresh writer-idle proof.
     return false if BS2CoopCheckpoint.directory && !BS2CoopCheckpoint.writer_idle?
     solo=BS2CoopSolo.state
-    solo && solo[:role]==1 && solo[:phase]=='active' && solo[:id]==s[:lease] && solo[:kind]=='encounter'
+    solo && solo[:role]==1 && solo[:phase]=='active' && solo[:id]==s[:lease] && solo[:kind]=='encounter' &&
+      reviewed_encounter?(s[:origin][0],s[:event],s[:troop]) &&
+      [solo[:map],solo[:event],solo[:troop]]==[s[:origin][0],s[:event],s[:troop]] &&
+      reviewed_multi_enemy_data?(s[:origin][0],s[:event],s[:troop])
   end
   def self.offer_rows(char,f)
     kinds={:none=>'N',:weapon=>'W',:armor=>'A'}
@@ -315,7 +331,7 @@ module BS2CoopReverseHostJoin
       s[:lease]==p[:lease] && s[:offer]==p[:offer] && !$game_party.in_battle && !BS2CoopReversePreview.active? && BS2Progress.safe_map?
     return unless meta[:seq]==s[:seq] && meta[:host_reward] && meta[:guest_reward] && BS2CoopReverseWire.same_status?(s)
     map=s[:origin][0];event=s[:event];parts=[map,event,'D'];flag="ss.#{map}.#{event}.D"
-    return unless map==51 && [13,14].include?(event) && BS2Progress::RULES[flag]==parts
+    return unless reviewed_encounter?(map,event,s[:troop]) && BS2Progress::RULES[flag]==parts
     actor=host_actor;clone=$game_actors[BS2CoopGuestSlot.guest_id]
     raise 'native partial death actor identity missing' if p[:death_running] && !(actor && clone)
     return unless actor && clone
@@ -467,7 +483,7 @@ module BS2CoopReverseHostJoin
     return unless s[:lease]==p[:lease] && s[:offer]==p[:offer] && parity[:defeat_proof]>0 && parity[:defeat_proof]<s[:seq]
     set=BS2CoopReverseWire.settlement(s);return unless set && set[:seq]==s[:seq] && BS2CoopReverseWire.same_status?(s)
     map=s[:origin][0];event=s[:event];parts=[map,event,'D'];flag="ss.#{map}.#{event}.D"
-    return unless map==51 && [13,14].include?(event) && BS2Progress::RULES[flag]==parts
+    return unless reviewed_encounter?(map,event,s[:troop]) && BS2Progress::RULES[flag]==parts
     progress=BS2Progress.read_state
     return unless progress && progress[:role]==1 && progress[:values][flag]!=true
     actor=host_actor;clone=$game_actors[BS2CoopGuestSlot.guest_id]

@@ -24,8 +24,9 @@ def resolve_work_folder(game,role,value=''):
         raise ValueError('Выбери отдельную папку коопа / Choose a separate work folder')
     return work
 
-def launch_plan(role,game,work,address,name,password,trusted=False,checkpoint='',reconnect=False,reverse_alpha=False,checkpoint_fingerprint=None):
+def launch_plan(role,game,work,address,name,password,trusted=False,checkpoint='',reconnect=False,reverse_alpha=False,checkpoint_fingerprint=None,autosave=False):
     if type(reverse_alpha) is not bool:raise ValueError('Invalid experimental reverse mode')
+    if type(autosave) is not bool or (autosave and role!='host'):raise ValueError('Только хост включает автосохранение / Only host enables autosave')
     if role not in ('host','guest'):raise ValueError('Invalid role / Неверная роль')
     game=clean_path(game)
     if not (game/'Game.exe').is_file():raise ValueError('Game.exe not found / Game.exe не найден')
@@ -42,7 +43,7 @@ def launch_plan(role,game,work,address,name,password,trusted=False,checkpoint=''
         choice=verify_checkpoint_choice(work,checkpoint,checkpoint_fingerprint)
     elif checkpoint_fingerprint is not None:raise CheckpointSelectionError('changed')
     if reconnect and role!='guest':raise ValueError('Only guest can reconnect / Переподключиться может только гость')
-    return argparse.Namespace(role=role,game=game,work=work,address=str(addr),port=38765,name=name, trusted_private_network=trusted,resume_checkpoint=choice.generation if choice else None,reconnect=reconnect,reverse_alpha=reverse_alpha,checkpoint_fingerprint=choice.fingerprint if choice else None,checkpoint_label=choice.label if choice else None)
+    return argparse.Namespace(role=role,game=game,work=work,address=str(addr),port=38765,name=name, trusted_private_network=trusted,resume_checkpoint=choice.generation if choice else None,reconnect=reconnect,reverse_alpha=reverse_alpha,checkpoint_fingerprint=choice.fingerprint if choice else None,checkpoint_label=choice.label if choice else None,autosave=autosave)
 
 def run_plan(plan,password):
     asyncio.run((host if plan.role=='host' else guest)(plan,password))
@@ -144,6 +145,7 @@ def console():
         checkpoint,checkpoint_fingerprint=selected
     reconnect=role=='guest' and ask_choice('Reconnect? / Переподключение? (y/n): ',('y','n'))=='y'
     reverse_alpha=ask_choice('Экспериментальный бой, начатый гостем / Experimental guest-started battle (y/n, default n; одинаково у обоих / same for both): ',('y','n',''))=='y'
+    autosave=role=='host' and ask_choice('Автосохранение (без боя, эксперимент, по умолчанию выкл.) / Idle co-op autosave (y/n, default n): ',('y','n',''))=='y'
     def password_value(value):
         if not addr.is_loopback and len(value)<12:raise ValueError('Пароль минимум 12 символов / Password must contain at least 12 characters')
         return value
@@ -151,7 +153,7 @@ def console():
         try:password=password_value(input('Session password (visible) / Пароль сессии (видимый): '));break
         except ValueError as exc:print(str(exc)+' — попробуй ещё раз / try again.')
     try:
-        plan=launch_plan(role,game,work,str(addr),name,password,trusted,checkpoint,reconnect,reverse_alpha,checkpoint_fingerprint)
+        plan=launch_plan(role,game,work,str(addr),name,password,trusted,checkpoint,reconnect,reverse_alpha,checkpoint_fingerprint,autosave)
         run_plan(plan,password)
     except Exception as exc:
         print(safe_start_failure(exc))
@@ -180,6 +182,7 @@ def gui():
     root=tk.Tk();root.title('Black Souls II Co-op');root.geometry('880x650');root.minsize(760,600)
     v={k:tk.StringVar(value=val) for k,val in {'role':'host','game':'','work':'','address':'127.0.0.1','name':'Player','password':'','checkpoint':NEW_LABEL}.items()}
     trusted=tk.BooleanVar(value=False);reconnect=tk.BooleanVar(value=False);reverse_alpha=tk.BooleanVar(value=False);closed=tk.BooleanVar(value=False);status=tk.StringVar(value='Выбери роль и папку игры / Choose role and game folder')
+    autosave=tk.BooleanVar(value=False)
     running=False;scanning=False;scan_serial=0;catalog=None;next_offset=None;listed={}
     controls=[]
     frame=ttk.Frame(root,padding=18);frame.pack(fill='both',expand=True);frame.columnconfigure(1,weight=1)
@@ -206,12 +209,16 @@ def gui():
             browse=ttk.Button(frame,text='Обзор / Browse',command=choose);browse.grid(row=row,column=2);controls.append(browse)
     for row,label,var in ((8,'Игра закрыта / Game is closed',closed),(9,'Доверенная сеть или частный VPN / Private LAN or encrypted VPN',trusted),(10,'Переподключение гостя / Reconnect guest',reconnect),(11,'Экспериментальный бой гостя (включить у обоих) / Experimental guest-start battle (both players)',reverse_alpha)):
         check=ttk.Checkbutton(frame,text=label,variable=var);check.grid(row=row,column=0,columnspan=3,sticky='w',pady=4);controls.append(check)
-    ttk.Label(frame,text='IP 127.0.0.1 - только для одного ПК / Same-PC test only',foreground='#555').grid(row=12,column=0,columnspan=3,sticky='w',pady=4)
-    buttons=ttk.Frame(frame);buttons.grid(row=13,column=0,columnspan=3,sticky='ew',pady=13)
+    autosave_box=ttk.Checkbutton(frame,text='Автосохранение вне боя (эксперимент) / Idle autosave (host only)',variable=autosave)
+    autosave_box.grid(row=12,column=0,columnspan=3,sticky='w',pady=4)
+    ttk.Label(frame,text='IP 127.0.0.1 - только для одного ПК / Same-PC test only',foreground='#555').grid(row=13,column=0,columnspan=3,sticky='w',pady=4)
+    buttons=ttk.Frame(frame);buttons.grid(row=14,column=0,columnspan=3,sticky='ew',pady=13)
 
     def sync_controls():
         for control in controls:control.config(state='disabled' if running else 'normal')
         host_role=v['role'].get()=='host'
+        if not host_role:autosave.set(False)
+        autosave_box.config(state='normal' if host_role and not running else 'disabled')
         checkpoint_box.config(state='disabled' if running or not host_role else 'normal')
         refresh_btn.config(state='normal' if host_role and not running and not scanning else 'disabled')
         more_btn.config(state='normal' if host_role and not running and not scanning and next_offset is not None else 'disabled')
@@ -296,7 +303,7 @@ def gui():
                 game=clean_path(v['game'].get());password=v['password'].get()
                 if action=='start':
                     checkpoint,proof=checkpoint_input(role,v['checkpoint'].get(),listed)
-                    inputs=(role,game,v['work'].get(),v['address'].get(),v['name'].get(),password,trusted.get(),checkpoint,reconnect.get(),reverse_alpha.get(),proof)
+                    inputs=(role,game,v['work'].get(),v['address'].get(),v['name'].get(),password,trusted.get(),checkpoint,reconnect.get(),reverse_alpha.get(),proof,autosave.get())
         except (ValueError,OSError) as exc:
             messagebox.showerror('BS2 Co-op',render_start_failure(exc) if action=='diagnose' else str(exc),parent=root)
             return
@@ -327,8 +334,8 @@ def gui():
     install_btn=ttk.Button(buttons,text='Установить / Install or update',command=lambda:worker('install'));install_btn.pack(side='left',padx=(0,8))
     start_btn=ttk.Button(buttons,text='Играть / Play',command=lambda:worker('start'));start_btn.pack(side='left')
     diag_btn=ttk.Button(buttons,text='Диагностика подключения / Connection diagnostics',command=lambda:worker('diagnose'));diag_btn.pack(side='left',padx=(8,0))
-    ttk.Label(frame,text='Можно выбрать из списка или ввести точное имя coop-... / Choose a row or type an exact checkpoint ID',foreground='#555').grid(row=14,column=0,columnspan=3,sticky='w',pady=4)
-    ttk.Label(frame,textvariable=status,wraplength=820).grid(row=15,column=0,columnspan=3,sticky='w')
+    ttk.Label(frame,text='Можно выбрать из списка или ввести точное имя coop-... / Choose a row or type an exact checkpoint ID',foreground='#555').grid(row=15,column=0,columnspan=3,sticky='w',pady=4)
+    ttk.Label(frame,textvariable=status,wraplength=820).grid(row=16,column=0,columnspan=3,sticky='w')
     for key in ('role','game','work'):v[key].trace_add('write',invalidate_catalog)
     sync_controls()
     def close():

@@ -6,7 +6,7 @@
 
 ### 1. Подготовь игру
 
-- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.41-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
+- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.42-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
 - Сделай отдельную копию своей игры, чтобы оригинал и сохранения остались нетронутыми.
 - Установи [загрузчик модов Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 в эту копию игры.
 - Если на компьютере нет Python, установи его. Для тестов использовался Python 3.14.
@@ -70,6 +70,10 @@ python network/portable_session.py host --game "D:\Games\BS2-host" --work "D:\BS
 python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\BS2-Coop-guest" --address 192.168.1.50 --trusted-private-network
 ```
 
+Если запуск сообщает, что версия или файлы мода не совпадают, закрой игру и выбери «Установить / обновить» в запускаторе. Не копируй скрипты между ролями вручную.
+
+Панель напарника показывает HP/MP, локацию и связь. Ctrl+F6 — сюда, Shift+F6 — опасность, Ctrl+Shift+F6 — жди. Сигнал виден на той же карте, исчезает сам; обычная F6 не меняется.
+
 Для теста экспериментального режима добавь `--reverse-alpha` в конец обеих команд выше (хоста и гостя). Для обычной игры не добавляй этот параметр. Режимы не смешиваются.
 
 Обоим нужно ввести одинаковый пароль сессии, не короче 12 символов. В окне загрузчика нажмите «ОК». После выбора героя и выхода из начальной зоны общий прогресс гостя включается автоматически. Игроки могут ходить по разным локациям. F8 включает/выключает следование за хостом; метка справа сверху показывает ON или OFF. F9 остаётся ручным включением общего прогресса.
@@ -82,13 +86,14 @@ python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\
 
 Если бой начинает хост и гость стоит на расстоянии до 5 клеток, гость автоматически вступает в бой. Если дальше — остаётся на карте. Подойди к метке `BATTLE`, чтобы присоединиться к уже начатому сражению. Для побега используй обычную команду Escape на своём ходу. После побега можно вернуться, сначала отойдя за пределы радиуса: после этого подойди обратно. Если другой игрок всё ещё выбирает действие, вступление дождётся безопасной границы хода. На разных картах можно одновременно сражаться отдельно: гость поддерживает 32 проверенных боевых события. После боя гостя дождись завершения боя хоста, чтобы зафиксировать результат. Побег не выдаёт награду; при поражении гостя выполняется оригинальный сценарий гибели и возрождения (при несовместимом сценарии — безопасный возврат с 1 HP). На одной карте игроки могут начать отдельные бои с разными врагами в любом порядке, если находятся дальше 5 клеток друг от друга. Метка `GUEST BATTLE` показывает отдельный бой гостя. В обычном режиме хост в самостоятельный бой гостя не вступает. В совместном бою погибший игрок наблюдает без команд, пока другой сражается. Raise восстанавливает участие; если напарник побеждает без воскрешения, погибший возрождается у своего костра и теряет души. При сбое синхронизации гостя мод удерживает восстановление до подтверждения. При общей гибели в проверенных боевых событиях каждый игрок проходит собственное возрождение. Окно можно свернуть: в тестах бой и синхронизация продолжались.
 
-**Экспериментальный режим (у обоих включён):** в двух проверенных встречах на карте 51 (события 13/14) гость начинает бой, а хост подходит на расстояние до пяти клеток от маркера боя. Вступление ждёт безопасной границы хода. Пока поддерживаются атака/защита, навыки №14/15/25/33/34 и предмет №1, а не все команды игры; раздельный побег экспериментален. Победа в таком бою и раздельный побег подтверждены в реальных клиентах. Вне двух проверенных встреч хост не может вступить в отдельный бой гостя. Автоматическое продолжение незавершённого боя после обрыва связи не подтверждено.
+**Экспериментальный режим (у обоих включён):** в четырёх проверенных встречах: карта 51 (события 13/14, отряд 1) и карта 37 (событие 8, отряды 66/67) гость начинает бой, а хост подходит на расстояние до пяти клеток от маркера боя. Вступление ждёт безопасной границы хода. Пока поддерживаются атака/защита, навыки №14/15/25/28/33/34 и предмет №1, а не все команды игры; раздельный побег экспериментален. Победа в таком бою и раздельный побег подтверждены в реальных клиентах. Вне этих четырёх проверенных встреч хост не может вступить в отдельный бой гостя. Автоматическое продолжение незавершённого боя после обрыва связи не подтверждено.
 
 ### 4. Сохранение и обновление
 
 - Хост нажимает F5, чтобы создать отдельное кооп-сохранение, только после завершения боя и синхронизации состояния. Обычные сейвы при этом не заменяются. В экспериментальном режиме F5 во время активного боя отклоняется; создание сохранения после боя проверено, в контролируемом нативном тесте после перезапуска точно восстановлены раздельные сумки и состояние персонажей хоста и гостя без повторной выдачи награды.
 - Хост выбирает сохранение при запуске: «Новая сессия / New session» или проверенный кооп-сейв с датой, номером карты и координатами X/Y. В консоли выбери номер строки (Enter/0 — новая сессия, N/P — следующая/предыдущая страница, R — обновить, M — ручной ввод ID, Q — отмена). В графическом запускаторе поле «Кооп-сейв / Checkpoint», кнопки «Список / List» и «Ещё / More». Ручной ввод точного имени `coop-...` остался. Подтверди «Загрузить именно это сохранение?». Гость сейв отдельно не выбирает.
-- При ручном запуске хост по-прежнему может добавить `--resume-checkpoint` и точное имя из папки `checkpoints`. Меню проверяет три файла (`.json`, `.tsv`, `.rvdata2`) и их согласованность. Перед нативной загрузкой проверяются размер и SHA-256 файла сохранения; если сохранение изменилось или повреждено, оно не загружается. Используй только собственные доверенные сейвы; хэш подтверждает целостность, а не происхождение. Автосохранения пока нет.
+- При ручном запуске хост по-прежнему может добавить `--resume-checkpoint` и точное имя из папки `checkpoints`. Меню проверяет три файла (`.json`, `.tsv`, `.rvdata2`) и их согласованность. Перед нативной загрузкой проверяются размер и SHA-256 файла сохранения; если сохранение изменилось или повреждено, оно не загружается. Используй только собственные доверенные сейвы; хэш подтверждает целостность, а не происхождение. Позиция гостя до выхода не сохраняется.
+- Хост может включить экспериментальное автосохранение в запускаторе или добавить `--autosave` только к команде хоста. По умолчанию выключено. Новое отдельное сохранение создаётся не чаще раза в 5 минут после устойчивого спокойного состояния обоих игроков. При движении, бое, диалоге или обрыве связи сохранение откладывается; в режиме автосохранения ручная F5 также требует спокойного состояния. Возобновление игры только по явному выбору сохранения.
 - Если гость вышел, а хост ещё в игре, гость может попробовать заново запустить команду с `--reconnect`.
 - При обновлении мода для той же роли сначала закрой игру и добавь к команде установки `--update`. Не смешивай моды хоста и гостя в одной папке.
 
@@ -100,7 +105,7 @@ python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\
 
 ### 1. Prepare the game
 
-- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.41-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
+- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.42-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
 - Make a separate copy of your own game to protect the original and your saves.
 - Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 in that game copy.
 - If you do not have Python installed, install it. Python 3.14 was used for testing.
@@ -164,6 +169,10 @@ The guest starts after the host:
 python network/portable_session.py guest --game "D:\Games\BS2-guest" --work "D:\BS2-Coop-guest" --address 192.168.1.50 --trusted-private-network
 ```
 
+If launch reports a version or file mismatch, close the game and choose Install / update in the launcher. Do not copy native scripts between roles manually.
+
+The partner panel shows HP/MP, location and connection state. Ctrl+F6 means Here, Shift+F6 Danger, Ctrl+Shift+F6 Wait. A signal appears on the same map, expires automatically and does not change ordinary F6.
+
 For the experimental mode, append `--reverse-alpha` to **both** host and guest commands above. Omit it for normal play. The modes cannot be mixed.
 
 Enter the same session password on both PCs (at least 12 characters). Click OK in the loader window. Shared guest progress activates automatically after choosing a character and leaving the introductory area. Players can explore different maps. F8 toggles optional host following; the upper-right indicator shows ON/OFF. F9 remains a manual shared-progress option.
@@ -176,13 +185,14 @@ Enter the same session password on both PCs (at least 12 characters). Click OK i
 
 If the host starts a fight and the guest is within 5 tiles, the guest joins automatically. If farther away, they remain on the map. Approach the `BATTLE` marker to join an ongoing fight. Use Escape on your own turn to flee. To rejoin after fleeing, first leave the battle radius and then return. If the other player is choosing an action, joining waits for a safe point. On different maps the players can fight separately (32 reviewed guest battle events). The guest result is finalized when the host finishes its fight. Escape awards no loot; the guest defeat runs the original death and respawn sequence (safe 1 HP fallback if the sequence is incompatible). On the same map separated players can start different fights in either order (more than five tiles apart). The `GUEST BATTLE` marker identifies the independent guest fight. In normal mode the host cannot join a guest-owned fight. In a shared fight, a dead player spectates without commands while the other continues. Raise restores participation; if the partner wins without revival, the dead player respawns at their bonfire and loses souls. A guest sync failure holds recovery until confirmed. When both players are defeated in a reviewed encounter, each runs their own native respawn sequence. Both clients were tested continuing combat and sync while minimized.
 
-**Experimental mode (enabled by both):** in two reviewed map 51 encounters (events 13/14), the guest starts fighting and the host approaches within five tiles of the battle marker. Joining waits for a safe turn boundary. Supported inputs are attack/guard, skills #14/15/25/33/34 and item #1, not every game command; individual escape is experimental. Victory in a guest-started shared fight and individual escape were verified in real game clients. Outside the two reviewed encounters, the host cannot join an independent guest fight. Automatically continuing an unfinished fight after a connection loss is not verified.
+**Experimental mode (enabled by both):** in four reviewed encounters: map 51 (events 13/14, troop 1) and map 37 (event 8, troops 66/67), the guest starts fighting and the host approaches within five tiles of the battle marker. Joining waits for a safe turn boundary. Supported inputs are attack/guard, skills #14/15/25/28/33/34 and item #1, not every game command; individual escape is experimental. Victory in a guest-started shared fight and individual escape were verified in real game clients. Outside these four reviewed encounters, the host cannot join an independent guest fight. Automatically continuing an unfinished fight after a connection loss is not verified.
 
 ### 4. Saving and updating
 
 - The host presses F5 to save a separate co-op checkpoint only after the fight and state synchronization are complete. Ordinary saves are not overwritten. In experimental mode F5 is rejected during the active fight; a post-battle checkpoint commit has been verified, while a controlled native restart test restored both separate inventories and character states exactly, without duplicate rewards.
 - The host selects a save at startup: New session or a verified checkpoint showing date, map number and X/Y coordinates. In the console select a numbered row (Enter/0 = new session, N/P = next/previous page, R = refresh, M = manual ID, Q = cancel). In the graphical launcher use the Checkpoint field, List and More buttons. Manual entry of an exact `coop-...` ID remains available. Confirm “Resume this exact save?”. The guest does not select a separate save.
-- The host can still append `--resume-checkpoint` and the exact ID from the `checkpoints` folder to a manual launch. The picker validates three related files (`.json`, `.tsv`, `.rvdata2`) and their consistency. Native load checks save size and SHA-256 first; a changed or damaged save is rejected. Use only your own trusted saves; a hash verifies integrity, not origin. Autosave is not implemented yet.
+- The host can still append `--resume-checkpoint` and the exact ID from the `checkpoints` folder to a manual launch. The picker validates three related files (`.json`, `.tsv`, `.rvdata2`) and their consistency. Native load checks save size and SHA-256 first; a changed or damaged save is rejected. Use only your own trusted saves; a hash verifies integrity, not origin. The guest’s prior position is not persisted.
+- The host may enable experimental autosave in the launcher or append `--autosave` only to the host command. Off by default. A separate checkpoint can be staged at most every five minutes after stable idle evidence from both players. Movement, combat, dialogues or disconnection defer saving; manual F5 also requires idle evidence when autosave is enabled. Resume remains an explicit choice.
 - If the guest leaves while the host is still playing, the guest can try starting again with `--reconnect`.
 - To update the mod for the same role, close the game and add `--update` to the install command. Do not mix host and guest mods in one game copy.
 

@@ -4,6 +4,16 @@
 
 ## Русский
 
+### v0.42-alpha
+- Новая панель напарника: здоровье (HP), мана (MP), название локации (или номер карты, если название недоступно), расстояние и состояние подключения. Устаревшие данные отмечаются отдельно.
+- Быстрые сигналы на карте: Ctrl+F6 — «Сюда», Shift+F6 — «Опасность», Ctrl+Shift+F6 — «Жди». Метка видна напарнику на той же карте и исчезает сама. Обычная клавиша F6 работает как раньше.
+- В экспериментальном режиме боя, начатого гостем, добавлена поддержка ещё одного навыка (№28). Проверены выбор живой цели и расход 6 MP. В тестовом бою награды остались раздельными: по 48 душ каждому.
+- В экспериментальном режиме боя, начатого гостем, исправлены выбор цели и завершение двух проверенных боёв с несколькими противниками на карте 37. В реальных тестовых боях получено 600 и 900 душ соответственно.
+- Улучшена синхронизация одного диалога на первой карте. Хост запускает оригинальный диалог, гость видит его в обычном игровом окне. Личные ветки, которые меняют предметы или перемещают игрока, не выполняются удалённо.
+- Соединение теперь регулярно проверяется. Если оно пропало, мод больше не держит игрока бесконечно в состоянии «подключён». Повторное подключение выполняется существующим способом, не автоматически.
+- Запуск проверяет, совпадает ли установленная версия мода и все необходимые файлы. Если игра не обновлена, закрой её, выбери «Установить / обновить» в запускаторе и попробуй снова. Обоим игрокам нужна одна версия мода.
+- Экспериментальное автосохранение отдельного кооп-сейва: хост включает по желанию. Проверены создание и загрузка, блокировка при событии, движении гостя или разрыве связи. Обычные сейвы не перезаписываются. Позиция гостя до выхода не сохраняется.
+
 ### v0.41-alpha
 - Диагностика подключения в запускаторе: read-only проверка архива игры, необходимых модулей для выбранной роли/режима, метаданных установщика и точных хэшей скриптов. Гость может явно запросить одну TCP-проверку выбранного частного числового IP и порта; без входа, пароля, токена и игрового слота. Ответ порта не доказывает вход в игру. Результат и сообщения известных отказов не выводят секреты или адреса в отчёт. Мод не сканирует сеть и не меняет брандмауэр.
 - Хост может выбирать проверенный кооп-сейв с датой, картой и X/Y в запускаторе, подтверждая конкретное поколение; точный ручной ID сохранён. Связанные файлы .json/.tsv/.rvdata2 проверяются до запуска, а при нативной загрузке размер и SHA-256 проверяются до Marshal. В контролируемых нативных сценариях подтверждены точное восстановление у обоих клиентов и отказ для повреждённого, отсутствующего и неверного по размеру файла. Автосохранение пока не реализовано.
@@ -108,6 +118,16 @@
 ---
 
 ## English
+
+### v0.42-alpha
+- New partner panel: health (HP), mana (MP), location name (map number if unavailable), distance and connection status. Stale data is explicitly marked instead of showing old values as current.
+- Quick map signals: Ctrl+F6 — “Here”, Shift+F6 — “Danger”, Ctrl+Shift+F6 — “Wait”. The marker appears for your partner on the same map and disappears automatically. Plain F6 still works as before.
+- The experimental guest-started battle mode supports one more skill (No. 28). Live target selection and the 6 MP cost were verified. Rewards remained separate in the test battle: 48 souls for each player.
+- Experimental guest-started battles: fixed target selection and victory settlement in two reviewed multi-enemy encounters on map 37. Actual native victories yielded 600 and 900 souls respectively.
+- Improved synchronization for one dialogue on the first map. The host runs the original dialogue and the guest sees it in the normal game window. Personal branches that change items or move a player are not executed remotely.
+- The connection is checked regularly. If it is lost, the mod does not indefinitely show the peer as connected. Reconnection uses the existing manual flow, not automatic reconnect.
+- Game launch verifies the installed mod version and shipped files. If the game copy is outdated, close it, choose “Install / update” in the launcher and try again. Both players need the same mod release.
+- Opt-in experimental separate co-op autosave: native commit and reload, busy host event, guest movement and disconnect deferral verified. Ordinary saves are untouched. The guest’s old position is not persisted.
 
 ### v0.41-alpha
 - Launcher connection diagnostics: read-only game archive, required role/mode modules, installer metadata and exact script hash checks. The guest may explicitly request one TCP check of a selected private numeric host IP and port, with no login, password, token or gameplay slot. TCP acceptance does not prove game login. Diagnostic results and known refusal messages do not expose secrets or addresses in the report. No network scans or firewall changes.
