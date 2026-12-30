@@ -11,10 +11,11 @@ from story_progress_rules import STORY_RULES
 ROOT=Path(__file__).resolve().parents[2]
 
 class Map1Scope(unittest.TestCase):
-    def test_only_exact_three_shared_pages(self):
+    def test_only_exact_four_shared_pages(self):
         self.assertEqual(QUEST_PAGES[(1,6)], [
             (1,[250,101,401,123,0],[(123,['A',0])]),
             (1,[250,101,401,123,0],[(123,['B',0])]),
+            (1,[250,101,401,250,230,205,505,505,505,505,505,505,505,505,505,505,230,251,250,121,224,0],[(121,[27,27,0])]),
             (1,[250,101,401,0],[]),
         ])
         self.assertIn((1,6),ALL_EVENT_RULES)
@@ -31,6 +32,7 @@ class Map1Scope(unittest.TestCase):
             self.assertIn('page.equal?(source.pages[stage])',guard)
             self.assertIn('list.equal?(page.list)',guard)
             self.assertIn('[0,1,3].include?(stage)',guard)
+            self.assertIn('return map1_e6_stage2_page?(e,list,trigger) if stage==2',guard)
             self.assertIn('list.map{|cmd|[cmd.code,cmd.indent]}',guard)
             self.assertLess(guard.index("$game_self_switches[[1,6,'C']]"),guard.index('$data_items[47])'))
             self.assertLess(guard.index('$data_items[47])'),guard.index('$data_items[68])'))

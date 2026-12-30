@@ -35,7 +35,8 @@ class SoloBattle:
         if slot!=required_slot or not r or r['phase']!=phase or not integer(msg.get('lease_id'),r['id'],r['id']):raise CommandError('invalid solo lease or owner')
         return r
     def _separation_basis(self,session,m):
-        if session.online()!={1,2}:return None
+        # Applies only to a new request/approval, never native finish/ACK.
+        if session.online()!={1,2} or any(not session.players[i].position_confirmed for i in (1,2)):return None
         a,b=(session.players[i].pos for i in (1,2))
         if not a or not b or b['map_id']!=m:return None
         if a['map_id']!=m:return 'offmap'

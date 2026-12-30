@@ -63,13 +63,22 @@ def read_position(path):
     except (OSError, UnicodeError, ValueError):
         return None
 
+def read_position_after(path,initial_stamp):
+    """Resume waits for an actual new native row, not a prior-launch file."""
+    before=file_stamp(path)
+    if before is None or before==initial_stamp or not 0<=time.time_ns()-before<2_500_000_000:
+        return None
+    data=read_position(path)
+    return data if data is not None and file_stamp(path)==before else None
+
+
 def publish(path, client, status):
     snap=client.snapshot or {'revision':-1,'players':[]}
     out=['\t'.join(map(str,('BS2COOP1',status,client.id or 0,snap['revision'])))]
     if status=='online':
         for p in snap['players']:
             pos=p['position']
-            if p['id'] != client.id and p['online'] and pos is not None:
+            if p['id'] != client.id and p['online'] and p.get('position_ready') is not False and pos is not None:
                 out.append('\t'.join(map(str,(p['id'],pos['map_id'],pos['x'],pos['y'],pos['direction'],pos['seq']))))
     write_atomic(path,'\n'.join(out)+'\n')
 
@@ -122,7 +131,7 @@ def publish_receipt(path,msg):
     reason=msg.get('reason','').replace('\t',' ').replace('\n',' ')
     write_atomic(path,f'{req}\t{status}\t{reason}\n')
 
-async def run_bridge(host, port, name, folder, password='', resume=None, ready=None, progress_enabled=False,event_enabled=False,checkpoint_repo=None,build_id=None,resume_token_file=None,bag_enabled=False,dialogue_enabled=False,character_enabled=False,solo_enabled=False,reverse_enabled=False,reverse_parity_enabled=False,reverse_partial_death_enabled=False,reverse_owner_escape_enabled=False,reverse_item1_enabled=False,reverse_owner_terminal_enabled=False,checkpoint_commit=None,checkpoint_idle_reporting=False,autosave_enabled=False):
+async def run_bridge(host, port, name, folder, password='', resume=None, ready=None, progress_enabled=False,event_enabled=False,checkpoint_repo=None,build_id=None,resume_token_file=None,bag_enabled=False,dialogue_enabled=False,character_enabled=False,solo_enabled=False,reverse_enabled=False,reverse_parity_enabled=False,reverse_partial_death_enabled=False,reverse_owner_escape_enabled=False,reverse_item1_enabled=False,reverse_owner_terminal_enabled=False,checkpoint_commit=None,checkpoint_idle_reporting=False,autosave_enabled=False,expected_slot=None):
     if autosave_enabled and (not checkpoint_idle_reporting or checkpoint_repo is None or checkpoint_commit is None):
         raise ValueError('autosave requires authoritative local checkpoint commit and native idle heartbeat')
     if reverse_parity_enabled and not reverse_enabled:raise ValueError('reverse parity requires reverse lane')
@@ -134,6 +143,7 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
     folder.mkdir(parents=True,exist_ok=True)
     c=Client()
     incoming=folder/'position.tsv'
+    resume_position_stamp=file_stamp(incoming) if resume is not None else None
     avatar_file=folder/'avatar.tsv'
     hud=PeerDisplay()
     hud_local=folder/'hud-local.tsv'
@@ -732,7 +742,7 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
             write_atomic(event_file,encode_event_status('online',c.id,data))
             await asyncio.sleep(.2)
     try:
-        await c.connect(host,port,name,password,resume,build_id)
+        await c.connect(host,port,name,password,resume,build_id,expected_slot=expected_slot)
         if checkpoint_idle_reporting:
             # One role-local status query before starting concurrent socket
             # readers. Ordinary sessions do not run the periodic monitor.
@@ -763,6 +773,7 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
         async def from_game():
             nonlocal last_request,pending,hud_stamp
             last=None
+            awaiting_resume_position=resume is not None
             last_avatar=None
             was_in_battle=False
             was_reverse_reserved=False
@@ -795,7 +806,8 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
                 phase=owner_position_phase if c.id==2 and reverse_owner_escape_enabled else None
                 if phase!=was_owner_phase:last=None
                 was_owner_phase=phase
-                p=read_position(incoming)
+                p=read_position_after(incoming,resume_position_stamp) if awaiting_resume_position else read_position(incoming)
+                if p is not None:awaiting_resume_position=False
                 detached=phase=='owner_departed' and p is not None and p[0]==owner_position_map
                 owner_held=phase in ('unknown','held_departure','owner_escape_reserved','owner_rejoin_permitted','owner_departed')
                 if not reserved and p is not None and p!=last and (detached or not in_battle and not owner_held):

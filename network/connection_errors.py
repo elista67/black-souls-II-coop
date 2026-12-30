@@ -7,6 +7,7 @@ from protocol import ProtocolError
 JOIN_REASONS = {
     'protocol version mismatch; send hello first': 'game-protocol-mismatch',
     'game/mod build mismatch': 'game-build-mismatch',
+    'session role mismatch': 'game-role-mismatch',
     'incorrect session password': 'game-password-rejected',
     'invalid resume token': 'game-resume-invalid',
     'resume token unknown or player already connected': 'game-resume-unknown-or-connected',

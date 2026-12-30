@@ -1,4 +1,6 @@
-import asyncio,tempfile,unittest
+import asyncio,tempfile,unittest,copy
+from client import Client
+from connection_errors import ConnectionFailure
 from pathlib import Path
 from bridge import run_bridge,write_atomic
 from protocol import MAX_FRAME
@@ -87,9 +89,20 @@ class ReverseBridgeTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.gather(host_task,return_exceptions=True)
                 await wait_cond(lambda:s.players[1].writer is None)
                 self.assertEqual(s.reverse.phase,'committed')
+                # A misplaced host token in a guest launcher cannot attach,
+                # import either terminal result, or unpause the held authority.
+                prior=(copy.deepcopy(s.reverse.settlement),s.progress.revision,s.revision)
+                wrong=Client()
+                try:
+                    with self.assertRaises(ConnectionFailure) as refused:
+                        await wrong.connect('127.0.0.1',port,'Wrong role',resume=s.players[1].token,expected_slot=2)
+                    self.assertEqual(refused.exception.code,'game-role-mismatch')
+                    self.assertIsNone(s.players[1].writer)
+                    self.assertEqual((s.reverse.settlement,s.progress.revision,s.revision),prior)
+                finally:await wrong.close()
                 ready=asyncio.Event()
                 tasks.append(asyncio.create_task(run_bridge('127.0.0.1',port,'Host',a,resume=s.players[1].token,
-                                                          ready=ready,solo_enabled=True,reverse_enabled=True)))
+                                                          ready=ready,solo_enabled=True,reverse_enabled=True,expected_slot=1)))
                 await asyncio.wait_for(ready.wait(),5)
                 await wait(a/'reverse-result-host.tsv','BS2REVRESULT1\tonline\t1\t1\t1\t7\t0\t1\t2\t2')
                 await cmd(a,'H4','reverse_settle_ack\t1\t1\t7\t2\t2')

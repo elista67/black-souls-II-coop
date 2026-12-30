@@ -31,6 +31,7 @@ class MapSignals:
         a,b=players.get(slot),players.get(3-slot)
         return bool(a and b and a.writer is not None and b.writer is not None
                     and a.pos is not None and b.pos is not None
+                    and getattr(a,'position_confirmed',True) and getattr(b,'position_confirmed',True)
                     and a.pos['map_id']==b.pos['map_id'])
 
     def submit(self,slot,msg,players):

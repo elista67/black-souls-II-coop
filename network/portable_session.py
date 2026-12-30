@@ -3,7 +3,7 @@
 No firewall changes, discovery, external relay or public bind. Password is
 entered locally, not put on the command line. Each player owns a game copy.
 """
-import argparse,asyncio,getpass,hashlib,ipaddress,os,subprocess
+import argparse,asyncio,getpass,hashlib,ipaddress,os,subprocess,re
 from pathlib import Path
 from bridge import run_bridge,write_atomic
 from checkpoint_repo import CheckpointRepository,CheckpointError,CheckpointPathError,checkpoint_local_path
@@ -14,11 +14,11 @@ from process_guard import guard_game
 from protocol import MAX_FRAME
 from connection_errors import ConnectionFailure, bind_error_code
 from server import Session
-BUILD_TAG=b'BS2-coop-v0.42-alpha'
+BUILD_TAG=b'BS2-coop-v0.43-alpha'
 REVERSE_BUILD_TAG=b':reverse-alpha-checkpoint-v1'
 # Explicit private experiment only; ordinary launch stays unchanged.
 REVERSE_ENV=('JOIN','ACTION','PARITY','ESCAPE','DEATH','PARTIAL','OWNER_ESCAPE',
-             'RAISE','SKILL14','ITEM1','OWNER_TERMINAL','RAISE34','SKILL15','SKILL25','SKILL28')
+             'RAISE','SKILL14','ITEM1','OWNER_TERMINAL','RAISE34','SKILL15','SKILL25','SKILL28','SKILL30')
 def reverse_bridge_options(enabled):
     return dict(reverse_enabled=enabled,reverse_parity_enabled=enabled,
                 reverse_partial_death_enabled=enabled,reverse_owner_escape_enabled=enabled,
@@ -35,6 +35,14 @@ def digest_file(path):
     with Path(path).open('rb') as f:
         while chunk:=f.read(262144):h.update(chunk)
     return h.hexdigest()
+def session_build_id(reverse_alpha=False, patched_digest=None):
+    """Existing wire compatibility digest; use only after archive verification."""
+    if patched_digest is None:patched_digest=EXPECTED_PATCHED
+    if (type(reverse_alpha) is not bool or type(patched_digest) is not str or len(patched_digest)!=64 or
+            any(c not in '0123456789abcdef' for c in patched_digest)):
+        raise ValueError('invalid build fingerprint input')
+    return hashlib.sha256(BUILD_TAG+(REVERSE_BUILD_TAG if reverse_alpha else b'')+b':'+patched_digest.encode('ascii')).hexdigest()
+
 def game_fingerprint(folder,reverse_alpha=False):
     folder=Path(folder)
     patched=folder/'Game.rgss3a'
@@ -43,7 +51,7 @@ def game_fingerprint(folder,reverse_alpha=False):
     backup=folder/'Game.rgss3a.original.bak'
     if backup.exists() and digest_file(backup)!=EXPECTED_ORIGINAL:
         raise ValueError('original archive backup does not match supported build')
-    return hashlib.sha256(BUILD_TAG+(REVERSE_BUILD_TAG if reverse_alpha else b'')+b':'+EXPECTED_PATCHED.encode('ascii')).hexdigest()
+    return session_build_id(reverse_alpha)
 def required_role_modules(role,reverse_alpha=False):
     """Exact existing launch requirements, shared with read-only diagnostics."""
     if role not in ('host','guest'):raise ValueError('invalid role')
@@ -135,7 +143,7 @@ async def host(args,password):
     try:
         # Reserve host slot locally before exposing the private-network listener.
         ready=asyncio.Event()
-        task=asyncio.create_task(run_bridge('127.0.0.1',port,args.name,ipc,password=password,ready=ready,progress_enabled=True,event_enabled=True,checkpoint_repo=repo,build_id=build,resume_token_file=work/'host-token.txt',bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True,checkpoint_commit=s.commit_local_checkpoint if reverse_alpha or autosave else None,checkpoint_idle_reporting=autosave,autosave_enabled=autosave,**reverse_bridge_options(reverse_alpha)))
+        task=asyncio.create_task(run_bridge('127.0.0.1',port,args.name,ipc,password=password,ready=ready,progress_enabled=True,event_enabled=True,checkpoint_repo=repo,build_id=build,resume_token_file=work/'host-token.txt',bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True,checkpoint_commit=s.commit_local_checkpoint if reverse_alpha or autosave else None,checkpoint_idle_reporting=autosave,autosave_enabled=autosave,expected_slot=1,**reverse_bridge_options(reverse_alpha)))
         await asyncio.wait_for(ready.wait(),5)
         if str(addr)!='127.0.0.1':
             try:
@@ -149,21 +157,32 @@ async def host(args,password):
         if task and not task.done():task.cancel();await asyncio.gather(task,return_exceptions=True)
         if lan:lan.close();await lan.wait_closed()
         listener.close();await listener.wait_closed();await s.close()
+def read_guest_resume_token(work):
+    # Fail before touching IPC/profile on a missing or malformed local token.
+    # The server still authenticates a syntactically valid token and role.
+    try:
+        path=checkpoint_local_path(Path(work)/'guest-token.txt')
+        if not path.is_file():raise ValueError('missing token')
+        with path.open('rb') as f:raw=f.read(131)
+        token=raw.decode('ascii').strip()
+        if len(raw)>130 or not re.fullmatch(r'[A-Za-z0-9_-]{16,128}',token):
+            raise ValueError('invalid token')
+    except (OSError,ValueError) as exc:
+        raise ConnectionFailure('game-resume-invalid') from None
+    return token
+
 async def guest(args,password):
     if getattr(args,'autosave',False):raise ValueError('only host enables autosave')
     if getattr(args,'resume_checkpoint',None):raise ValueError('Only host can resume a checkpoint / Только хост загружает сохранение')
     addr=trusted_address(args.address)
     reverse_alpha=getattr(args,'reverse_alpha',False)
+    resume=read_guest_resume_token(args.work) if args.reconnect else None
     folder,work,ipc,env,build=prepare(args.game,args.work,'guest',reverse_alpha)
     env['BS2_COOP_AUTO_JOIN']='1'
     env['BS2_COOP_IDLE_REPORTING']='1'
     token_file=work/'guest-token.txt'
-    resume=None
-    if args.reconnect:
-        resume=token_file.read_text(encoding='ascii').strip()
-        if not 16<=len(resume)<=128:raise ValueError('invalid local reconnect token')
     ready=asyncio.Event()
-    task=asyncio.create_task(run_bridge(str(addr),args.port,args.name,ipc,password=password,resume=resume,ready=ready,progress_enabled=True,event_enabled=True,build_id=build,resume_token_file=token_file,bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True,checkpoint_idle_reporting=True,**reverse_bridge_options(reverse_alpha)))
+    task=asyncio.create_task(run_bridge(str(addr),args.port,args.name,ipc,password=password,resume=resume,ready=ready,progress_enabled=True,event_enabled=True,build_id=build,resume_token_file=token_file,bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True,checkpoint_idle_reporting=True,expected_slot=2,**reverse_bridge_options(reverse_alpha)))
     try:
         # If connection fails immediately, don't start an offline game window.
         waiter=asyncio.create_task(ready.wait())

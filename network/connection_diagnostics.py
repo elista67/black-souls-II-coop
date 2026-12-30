@@ -18,13 +18,49 @@ from pathlib import Path
 
 from connection_errors import ConnectionFailure, tcp_error_code
 from portable_session import (BUILD_TAG, EXPECTED_PATCHED, EXPECTED_ORIGINAL, required_role_modules,
-                              trusted_address)
+                              trusted_address, session_build_id)
 
 MAX_ARCHIVE = 512 * 1024 * 1024
 MAX_MANIFEST = 64 * 1024
 MAX_MODULE = 2 * 1024 * 1024
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 VERSION_LABEL = BUILD_TAG.decode('ascii').removeprefix('BS2-coop-v')
+
+# Deliberate public-code allowlists, not recursive arbitrary file hashing.
+# When a release adds/removes an executable module, update this reviewed list.
+# Unrecognized Python/co-op source names make the comparison unavailable.
+PUBLIC_ROOT_FILES=('Start-Coop.cmd','install_mods.py','launcher.py','scripts/Repair-LoaderOrder.ps1')
+PUBLIC_NETWORK_FILES=(
+    'avatar_profile.py', 'background_diagnostics.py', 'battle_command_ipc.py', 'battle_input_queue.py', 'battle_observation.py',
+    'battle_stats.py', 'bridge.py', 'checkpoint_idle.py', 'checkpoint_picker.py',
+    'checkpoint_repo.py', 'client.py', 'connection_diagnostics.py', 'connection_errors.py',
+    'dialogue.py', 'dialogue_ipc.py', 'event_intents.py', 'event_ipc.py', 'event_rule_review.py',
+    'expanded_progress_rules.py', 'gameplay.py', 'guest_bag.py', 'guest_bag_ipc.py',
+    'guest_character.py', 'guest_character_ipc.py', 'map_signal_ipc.py', 'map_signals.py',
+    'partner_hud.py', 'pickup_rules.py', 'portable_session.py', 'process_guard.py',
+    'progress_ipc.py', 'protocol.py', 'quest_rules.py', 'reverse_battle.py', 'reverse_ipc.py',
+    'server.py', 'solo_battle.py', 'solo_ipc.py', 'story_event_rules.py',
+    'story_progress_rules.py', 'world_progress_store.py', 'world_state_ipc.py',
+)
+PUBLIC_ROLE_MODULES={
+    'host':(
+        'bs2_coop_avatar', 'bs2_coop_background_monitor', 'bs2_coop_checkpoint', 'bs2_coop_dialogue',
+        'bs2_coop_event_interaction', 'bs2_coop_guest_character', 'bs2_coop_guest_inventory',
+        'bs2_coop_guest_slot', 'bs2_coop_host_attack', 'bs2_coop_map', 'bs2_coop_map_signals',
+        'bs2_coop_partner_hud', 'bs2_coop_probe', 'bs2_coop_reverse_host_join',
+        'bs2_coop_reverse_preview', 'bs2_coop_reverse_wire', 'bs2_coop_rewards',
+        'bs2_coop_shared_event', 'bs2_coop_solo',
+    ),
+    'guest':(
+        'bs2_coop_avatar', 'bs2_coop_background_monitor', 'bs2_coop_battle_input_view', 'bs2_coop_battle_stats_view',
+        'bs2_coop_dialogue', 'bs2_coop_event_interaction', 'bs2_coop_follow_host',
+        'bs2_coop_guest_character', 'bs2_coop_guest_inventory', 'bs2_coop_map',
+        'bs2_coop_map_signals', 'bs2_coop_native_preview', 'bs2_coop_partner_hud',
+        'bs2_coop_probe', 'bs2_coop_reverse_departed_map', 'bs2_coop_reverse_owner',
+        'bs2_coop_shared_event', 'bs2_coop_solo',
+    ),
+}
+PARITY_CODE_LENGTH=16
 
 MESSAGES = {
     'bad-selection': ('Выбери корректную роль и режим.', 'Choose a valid role and mode.'),
@@ -51,6 +87,7 @@ MESSAGES = {
     'tcp-other-error': ('Проверка соединения не завершилась; причина неизвестна.', 'Connection check failed; cause unknown.'),
     'game-protocol-mismatch': ('При входе хост сообщил о несовпадении протокола. Обнови оба мода до одной версии.', 'At login the endpoint reported a protocol mismatch. Use the same release.'),
     'game-build-mismatch': ('При входе сообщено о несовпадении сборки/режима. Проверь версии, поддерживаемую игру и экспериментальный режим у обоих.', 'At login the endpoint reported a build/mode mismatch. Check release, supported game and both mode settings.'),
+    'game-role-mismatch': ('Неподходящая роль сессии. Проверьте копию игры и токен повторного подключения.', 'Session role does not match your selected game role. Check the game copy and reconnect token.'),
     'game-password-rejected': ('При входе сообщено о неверном пароле сессии. Проверь пароль локально.', 'The endpoint reported an incorrect session password. Recheck it locally.'),
     'game-resume-invalid': ('Не удалось переподключиться: токен не подходит. Проверь свою сессию, не заменяй токен автоматически.', 'Reconnect refused: token invalid. Check the session; do not overwrite the token automatically.'),
     'game-resume-unknown-or-connected': ('Не удалось переподключиться: токен не подходит или игрок уже подключён. Проверь открытую игру и сессию.', 'Reconnect refused: token unknown or player already connected. Check the open game and session.'),
@@ -80,11 +117,20 @@ class TcpResult:
     elapsed_ms: int | None = None
 
 @dataclass(frozen=True)
+class ParityCodes:
+    session: str
+    package: str
+
+@dataclass(frozen=True)
 class Report:
     role: str
     reverse_alpha: bool
     local: LocalResult
     tcp: TcpResult
+    parity: ParityCodes | None = None
+
+def _valid_short_code(value):
+    return type(value) is str and len(value)==PARITY_CODE_LENGTH and all(c in '0123456789abcdef' for c in value)
 
 def render_report(report):
     """Fixed strings only. Safe to share; no addresses, ports or paths."""
@@ -92,8 +138,17 @@ def render_report(report):
     mode = ('Экспериментальный / Experimental' if report.reverse_alpha is True
             else 'Обычный / Normal')
     lines = [f'BS2 Co-op {VERSION_LABEL}', f'{role} · {mode}',
-             message(report.local.code), message(report.local.manifest),
-             message(report.tcp.code)]
+             message(report.local.code), message(report.local.manifest)]
+    parity=report.parity
+    if (report.local.code=='local-compatible' and report.local.manifest=='manifest-matches' and
+            isinstance(parity,ParityCodes) and _valid_short_code(parity.session) and _valid_short_code(parity.package)):
+        lines.extend([f'Код сессии / Session code: {parity.session}',
+                      f'Код пакета / Package code: {parity.package}',
+                      'На обоих ПК сверьте версию, режим и оба кода. Роли должны отличаться. / Compare version, mode and both codes on the two PCs; roles must differ.',
+                      'Совпадение кодов не доказывает работу сети. / Matching short codes do not prove connectivity or authenticity.'])
+    else:
+        lines.append('Коды сверки недоступны: нужна успешная проверка файлов и пакета. / Comparison codes unavailable: verify local files and package.')
+    lines.append(message(report.tcp.code))
     if report.tcp.loopback:
         lines.append('Только проверка на этом ПК / Same-PC test only')
     if report.tcp.code == 'tcp-accepted' and type(report.tcp.elapsed_ms) is int:
@@ -300,6 +355,37 @@ def local_preflight(game, role, reverse_alpha=False):
         return LocalResult('local-check-unavailable')
     return LocalResult('local-compatible', _manifest_status(folder, role))
 
+def public_parity_codes(reverse_alpha):
+    """Short public code comparison, independent of role, paths or private data.
+
+    Call only after verified local archive and role manifest. Hash the exact
+    allowlisted shipped executable source bytes of both roles; unknown source
+    layout fails closed, no unrelated user files are read.
+    """
+    try:
+        root=_local_folder(PACKAGE_ROOT)
+        network=root/'network'
+        if not stat.S_ISDIR(_safe_stat(network).st_mode):raise LocalUnsafe('unsafe source network')
+        if {p.name for p in network.glob('*.py')}!=set(PUBLIC_NETWORK_FILES):
+            raise LocalUnsafe('unknown source layout')
+        rels=list(PUBLIC_ROOT_FILES)+['network/'+n for n in PUBLIC_NETWORK_FILES]
+        for role,names in PUBLIC_ROLE_MODULES.items():
+            for directory in (root/role,root/role/'Mods'):
+                if not stat.S_ISDIR(_safe_stat(directory).st_mode):raise LocalUnsafe('unsafe source role')
+            src=root/role/'Mods'
+            if {p.name for p in src.iterdir() if p.name.startswith('bs2_coop_')}!=set(names):
+                raise LocalUnsafe('unknown source role layout')
+            rels.extend(role+'/Mods/'+name+'/main.rb' for name in names)
+        code=hashlib.sha256(b'BS2-COOP-PUBLIC-PARITY1\0'+BUILD_TAG+b'\0')
+        for rel in sorted(rels):
+            checksum=_archive_hash(_checked_file(root,rel,MAX_MODULE),MAX_MODULE)
+            code.update(rel.encode('ascii')+b'\0'+checksum.encode('ascii')+b'\0')
+        wire=session_build_id(reverse_alpha,EXPECTED_PATCHED)
+        return ParityCodes(wire[:PARITY_CODE_LENGTH],code.hexdigest()[:PARITY_CODE_LENGTH])
+    except (OSError,ValueError,TypeError,UnicodeError,RecursionError):
+        return None
+
+
 def _probe_address(value):
     if type(value) is not str or '%' in value:
         raise ValueError('not an unscoped literal address')
@@ -360,8 +446,11 @@ async def tcp_check(address, port, role, trusted, user_requested, *, timeout=2.0
 async def diagnose(game, role, reverse_alpha=False, address='', trusted=False,
                    tcp_requested=False, port=38765):
     local = await asyncio.to_thread(local_preflight, game, role, reverse_alpha)
+    parity = None
+    if local.code=='local-compatible' and local.manifest=='manifest-matches':
+        parity = await asyncio.to_thread(public_parity_codes, reverse_alpha)
     tcp = await tcp_check(address, port, role, trusted, tcp_requested)
-    return Report(role if role in ('host','guest') else '?', reverse_alpha is True, local, tcp)
+    return Report(role if role in ('host','guest') else '?', reverse_alpha is True, local, tcp, parity)
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)

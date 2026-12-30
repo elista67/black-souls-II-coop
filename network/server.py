@@ -37,6 +37,7 @@ class Player:
     pos: object = None
     avatar: object = None
     hud_sent_at: object = None
+    position_confirmed: bool = True
 
 class Session:
     def __init__(self, password='', save_path=None, progress_rules=None, progress_path=None, event_rules=(), build_id=None, reverse_parity=False, reverse_partial_death=False, reverse_owner_escape=False,reverse_strict_skill=False,reverse_item1=False,reverse_owner_terminal=False,reverse_enabled=False,autosave_enabled=False):
@@ -104,12 +105,19 @@ class Session:
 
     def snapshot(self):
         return {'type': 'snapshot', 'revision': self.revision, 'players': [
-            {'id': p.slot, 'name': p.name, 'online': p.writer is not None, 'position': p.pos, 'avatar':p.avatar}
+            {'id': p.slot, 'name': p.name, 'online': p.writer is not None, 'position': p.pos, 'avatar':p.avatar,
+             **({'position_ready':False} if p.writer is not None and p.pos is not None and not p.position_confirmed else {})}
             for p in sorted(self.players.values(), key=lambda p:p.slot)],
             'world':self.world.state, 'battle':self.battle.snapshot(self.online()) if self.battle else None, 'battle_observation':self.observed_battle.snapshot(self.online()), 'battle_input':self.battle_input.snapshot(self.online())}
 
     def online(self):
         return {i for i,p in self.players.items() if p.writer is not None}
+
+    def confirmed_positions(self):
+        # A retained reconnect coordinate is escrow evidence only until the
+        # new native process publishes its own valid advancing position.
+        return {i:p.pos for i,p in self.players.items() if p.writer is not None and
+                p.pos is not None and p.position_confirmed}
 
     def command(self, player, msg):
         kind=msg['type']
@@ -172,13 +180,21 @@ class Session:
         if msg['type']=='battle_input_finish':
             return self.battle_input.finish(player.slot,msg,self.observed_battle,self.online())
         if msg['type'] in ('event_report','event_report_batch','event_request','event_resolve'):
-            positions={i:p.pos for i,p in self.players.items() if p.writer is not None and p.pos is not None}
+            # Event cancel/reject still clears outstanding intents without
+            # coordinates. Only new requests/accepted resolves need a map.
+            positions=self.confirmed_positions()
             battle_active=self.observed_battle.state=='active' or bool(self.battle and self.battle.status=='active')
             handler={'event_report':self.event_intents.report,'event_report_batch':self.event_intents.report_batch,'event_request':self.event_intents.request,'event_resolve':self.event_intents.resolve}[msg['type']]
             return handler(player.slot,msg,positions,battle_active)
         if msg['type']=='dialogue_cursor':return self.dialogue.select(player.slot,msg)
         if msg['type']=='dialogue_report':
-            positions={i:p.pos for i,p in self.players.items() if p.writer is not None and p.pos is not None}
+            positions=self.confirmed_positions()
+            # A resumed host may close an already retained same-map dialogue
+            # before its native position is confirmed. Never open a new one
+            # from that stale coordinate; cursor/decision settlement remains.
+            if (msg.get('active') is False and player.slot==1 and player.writer is not None and
+                    1 not in positions and player.pos is not None):
+                positions[1]=player.pos
             return self.dialogue.report(player.slot,msg,positions)
         if msg['type']=='guest_equip_request':
             active=self.observed_battle.state=='active' or bool(self.battle and self.battle.status=='active')
@@ -207,7 +223,7 @@ class Session:
                 raise CommandError('encounter already completed')
             if self.battle and self.battle.status=='active':
                 raise CommandError('battle already active')
-            if self.online()!={1,2} or any(p.pos is None for p in self.players.values()):
+            if self.online()!={1,2} or set(self.confirmed_positions())!={1,2}:
                 raise CommandError('both players must be online with map positions')
             if self.players[1].pos['map_id']!=self.players[2].pos['map_id']:
                 raise CommandError('both players must be on the same map')
@@ -237,8 +253,11 @@ class Session:
             return self.reverse.query(slot,msg,self)
         if msg['type']=='solo_status':return self.solo.snapshot()
         if msg['type']=='dialogue_status':
-            host=self.players.get(1)
-            return self.dialogue.snapshot(self.online(),host.pos['map_id'] if host and host.pos else None)
+            host=self.confirmed_positions().get(1)
+            # Hide stale dialogue content, retaining the existing decision
+            # receipt/history so an in-flight close can settle safely.
+            return self.dialogue.snapshot(self.online() if host else self.online()-{1},
+                                          host['map_id'] if host else None)
         if msg['type']=='guest_character_status':return self.guest_character.snapshot()
         if msg['type']=='guest_bag_status':
             known=msg.get('known_revision')
@@ -251,7 +270,7 @@ class Session:
         if msg['type']=='event_status':
             targets=self.event_intents.fresh_targets()
             guest=self.players.get(2)
-            if guest and guest.pos:
+            if guest and guest.pos and guest.position_confirmed:
                 p=guest.pos
                 targets.sort(key=lambda t:(t.map_id!=p['map_id'],abs(t.x-p['x'])+abs(t.y-p['y']),t.event_id))
             rows=[dict(map_id=t.map_id,event_id=t.event_id,x=t.x,y=t.y) for t in targets]
@@ -281,7 +300,7 @@ class Session:
         while True:
             message = self.snapshot()
             active = [p for p in self.players.values() if p.writer is not None]
-            results = await asyncio.gather(*(send(p.writer, message) for p in active), return_exceptions=True)
+            results = await asyncio.gather(*(send(p.writer, message,allow_snapshot=True) for p in active), return_exceptions=True)
             changed = False
             for p, result in zip(active, results):
                 if isinstance(result, BaseException):
@@ -303,6 +322,12 @@ class Session:
         supplied = msg.get('password', '')
         if not isinstance(supplied, str) or not hmac.compare_digest(supplied.encode('utf-8', 'replace'), self.password.encode('utf-8')):
             raise ProtocolError('incorrect session password')
+        # The portable launcher binds its native role to the admitted slot.
+        # Legacy reference clients may omit the hint; never allocate a different
+        # slot or consume a valid resume token when the explicit role disagrees.
+        expected = msg.get('expected_slot')
+        if 'expected_slot' in msg and not integer(expected,1,2):
+            raise ProtocolError('session role mismatch')
         token = msg.get('resume')
         if token is not None:
             if not isinstance(token, str):
@@ -310,6 +335,8 @@ class Session:
             player = next((p for p in self.players.values() if hmac.compare_digest(token.encode('utf-8', 'replace'), p.token.encode())), None)
             if player is None or player.writer is not None:
                 raise ProtocolError('resume token unknown or player already connected')
+            if expected is not None and player.slot!=expected:
+                raise ProtocolError('session role mismatch')
         else:
             name = msg.get('name')
             if not isinstance(name, str) or not 1 <= len(name.strip()) <= 24 or not name.isprintable():
@@ -317,8 +344,13 @@ class Session:
             slot = next((i for i in (1, 2) if i not in self.players), None)
             if slot is None:
                 raise ProtocolError('session full; disconnected players reserve their slots')
+            if expected is not None and slot!=expected:
+                raise ProtocolError('session role mismatch')
             player = Player(slot, name.strip(), secrets.token_urlsafe(24))
             self.players[slot] = player
+        # Retain exact coordinates/sequence for settlement, but do not present
+        # an offline connection last position as a fresh avatar/follow target.
+        if token is not None and player.pos is not None:player.position_confirmed=False
         player.writer = writer
         try:
             await send(writer, {'type':'welcome', 'id':player.slot, 'resume':player.token,
@@ -362,6 +394,7 @@ class Session:
                             if player.pos is None or player.pos['map_id']!=pos['map_id']:
                                 self.map_signals.clear_active()
                             player.pos = pos
+                            player.position_confirmed=True
                             self.reverse.owner_position_changed(player.slot,pos,self)
                             await self.broadcast()
                     elif msg['type'] == 'avatar':

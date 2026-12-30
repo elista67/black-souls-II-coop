@@ -2,7 +2,7 @@ import json
 import unittest
 from server import Session,Player
 from gameplay import Battle,MAX_FLAGS
-from protocol import SMALL_FRAME
+from protocol import SNAPSHOT_FRAME
 from battle_input_queue import MAX_OPTIONS,MAX_TARGETS
 from battle_observation import MAX_HISTORY
 
@@ -29,7 +29,7 @@ class SnapshotBudgetTest(unittest.TestCase):
         s.battle_input.open(1,{'input_id':1,'actor':999999,'options':options},s.observed_battle,{1,2})
         s.battle_input.choose(2,{'input_id':1,'kind':'skill','item':999999,'target':63},s.observed_battle,{1,2})
         raw=json.dumps(s.snapshot(),ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf-8')+b'\n'
-        self.assertLessEqual(len(raw),SMALL_FRAME,len(raw))
+        self.assertLessEqual(len(raw),SNAPSHOT_FRAME,len(raw))
         print('Worst representative bounded snapshot bytes:',len(raw))
 
 

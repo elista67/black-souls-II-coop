@@ -62,21 +62,35 @@ class PeerDisplay:
     """Bridge-local ephemeral cache with a monotonic expiry clock."""
     def __init__(self):
         self.peer_online=False
+        self.peer_position_ready=False
+        self.peer_map=None
         self.last=None
         self.received=None
 
     def presence(self,snapshot,role):
-        online=any(p.get('id')==3-role and p.get('online') is True for p in (snapshot or {}).get('players',[])) if role in (1,2) else False
-        if not online or not self.peer_online:
+        peer=next((p for p in (snapshot or {}).get('players',[]) if p.get('id')==3-role),None) if role in (1,2) else None
+        online=bool(peer and peer.get('online') is True)
+        ready=bool(online and peer.get('position_ready') is not False)
+        pos=peer.get('position') if ready else None
+        new_map=pos.get('map_id') if isinstance(pos,dict) else None
+        if not online or not self.peer_online or not ready:
+            self.last=self.received=None
+        elif new_map is not None and new_map!=self.peer_map and self.last and self.last['map_id']!=new_map:
+            # Accepted native transition invalidates contradictory old map
+            # vitals immediately rather than displaying them for a whole TTL.
             self.last=self.received=None
         self.peer_online=online
+        self.peer_position_ready=ready
+        self.peer_map=new_map
 
     def receive(self,msg,role,now=None):
-        if (role not in (1,2) or not self.peer_online or set(msg)!={'type','role','data'} or
+        if (role not in (1,2) or not self.peer_online or not self.peer_position_ready or set(msg)!={'type','role','data'} or
                 msg.get('type')!='hud_peer' or not integer(msg.get('role'),1,2) or msg['role']!=3-role):
             return False
         data=validate(msg.get('data'))
-        if data is None:
+        # Reports and position snapshots arrive independently; never display
+        # an old or early map against the accepted peer position.
+        if data is None or (self.peer_map is not None and data['map_id'] != self.peer_map):
             return False
         self.last=data
         self.received=time.monotonic() if now is None else now

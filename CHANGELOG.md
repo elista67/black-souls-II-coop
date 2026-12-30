@@ -4,6 +4,15 @@
 
 ## Русский
 
+### v0.43-alpha
+- Исправлены переходы между картами: старый спрайт и метки напарника исчезают с предыдущей локации, F8 и панель используют актуальные данные.
+- Улучшено повторное подключение: гость не займёт место хоста; старые координаты не разрешают новые действия до подтверждения позиции. Проверен повтор связи с тем же игровым процессом в контролируемом тесте.
+- В экспериментальном бою добавлен навык №30: расход 12 MP, действие по всем живым противникам. Два нативных сценария проверены.
+- Продолжена синхронизация сюжета на первой карте: хост выполняет оригинальный маршрут NPC, у гостя обновляется состояние сцены без изменения личных предметов или перемещения.
+- Диагностика показывает два коротких кода сеанса/пакета для ручного сравнения. Исправлен лимит сообщений состояния для длинных имён.
+- Необязательная локальная проверка обновления игры выключена по умолчанию. Она показывает обновления карты/боя/графики и не управляет окнами.
+- Исправлен откат установки новой версии при ошибке записи: созданные пустые папки мода не мешают повторному обновлению; существующие пользовательские файлы не удаляются.
+
 ### v0.42-alpha
 - Новая панель напарника: здоровье (HP), мана (MP), название локации (или номер карты, если название недоступно), расстояние и состояние подключения. Устаревшие данные отмечаются отдельно.
 - Быстрые сигналы на карте: Ctrl+F6 — «Сюда», Shift+F6 — «Опасность», Ctrl+Shift+F6 — «Жди». Метка видна напарнику на той же карте и исчезает сама. Обычная клавиша F6 работает как раньше.
@@ -118,6 +127,15 @@
 ---
 
 ## English
+
+### v0.43-alpha
+- Fixed map transitions: old partner sprites and signals disappear; F8 and the panel use current data.
+- Improved reconnect: a guest cannot occupy the host role; old coordinates do not authorize new actions until fresh position evidence arrives. Same-process reconnection verified in a controlled native test.
+- Added experimental skill #30 (12 MP, all living enemies), verified in two native scenarios.
+- Extended one story sequence on the first map: the host executes the original NPC route and the guest receives the shared scene state without personal inventory or transfer changes.
+- Diagnostics display two short session/package comparison codes. Fixed snapshot size handling for long names.
+- Optional local game-update observation, disabled by default, reports map/battle/graphics progress without controlling windows.
+- Fixed install rollback when writing the new version fails: newly created empty mod folders no longer block a retry; existing user files are not removed.
 
 ### v0.42-alpha
 - New partner panel: health (HP), mana (MP), location name (map number if unavailable), distance and connection status. Stale data is explicitly marked instead of showing old values as current.

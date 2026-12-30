@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'network'))
 from portable_session import game_fingerprint
-VERSION='0.42-alpha'
+VERSION='0.43-alpha'
 NAME=re.compile(r'bs2_coop_[a-z_]+\Z')
 
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -59,16 +59,29 @@ def install(game,role,update=False,verify=game_fingerprint):
         for name in files:
             (backup/name).mkdir();shutil.copy2(planned[name][0],backup/name/'main.rb')
     touched=[]
+    created_dirs=[]
     try:
         for name,(target,data) in planned.items():
-            target.parent.mkdir(exist_ok=True);atomic(target,data);touched.append(name)
+            # A newly introduced module must not leave an unmanaged empty
+            # directory if the write fails before its first atomic replace.
+            if not target.parent.exists():
+                target.parent.mkdir()
+                created_dirs.append(target.parent)
+            atomic(target,data);touched.append(name)
         if any(sha(target)!=hashes[name] for name,(target,_) in planned.items()):raise OSError('Read-back hash mismatch')
         atomic(manifest,(json.dumps({'version':VERSION,'role':role,'files':hashes},sort_keys=True,indent=2)+'\n').encode())
     except BaseException:
-        for name in reversed(touched):
-            target=planned[name][0]
-            if backup and name in files:atomic(target,(backup/name/'main.rb').read_bytes())
-            elif target.exists():target.unlink()
+        try:
+            for name in reversed(touched):
+                target=planned[name][0]
+                if backup and name in files:atomic(target,(backup/name/'main.rb').read_bytes())
+                elif target.exists():target.unlink()
+        finally:
+            # Remove only empty directories created by this transaction.
+            # Never recursively remove a preexisting or now nonempty folder.
+            for directory in reversed(created_dirs):
+                try:directory.rmdir()
+                except OSError:pass
         raise
     return f'Installed {role} {VERSION}; {len(hashes)} modules.'
 

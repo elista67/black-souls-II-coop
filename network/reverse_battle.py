@@ -150,6 +150,9 @@ class ReverseBattle:
             return False
         if session.event_intents.snapshot() or session.guest_character._pending() or session.dialogue.value or session.battle_input.pending:
             return False
+        # Host proximity for a new offer/permit must be observed in the
+        # current connection, not the retained escrow coordinate.
+        if not session.players[1].position_confirmed:return False
         p=session.players[1].pos
         return bool(p and self.origin and p['map_id']==self.origin[0] and abs(p['x']-self.origin[1])+abs(p['y']-self.origin[2])<=5)
     def _owner_alive(self):
@@ -357,14 +360,19 @@ class ReverseBattle:
     def _item_qty(self):
         bag=self._current_host_bag()
         return next((v[2] for v in bag['entries'] if v[:2]==['item',1]),0) if bag else 0
-    def _skill28_targets(self):
-        """Only a fresh joined roster permits the reviewed MP6 spell."""
+    def _fresh_enemy_targets(self,min_mp):
+        """Only a fresh joined roster permits reviewed MP-cost enemy spells."""
         stats=self.observed.stats or {};rows=stats.get('actors',[])
         if (self.phase!='joined' or self.observed.stats_seq!=self.observed.seq or len(rows)!=2 or
                 [r[0] for r in rows]!=[self.owner_actor,self._host_actor()] or [r[1] for r in rows]!=[0,1] or
-                rows[1][2]<=0 or rows[1][4]<6):
+                rows[1][2]<=0 or rows[1][4]<min_mp):
             return set()
         return {r[1] for r in stats.get('enemies',[]) if r[2]>0}
+
+    def _reviewed_enemy_skill_targets(self,skill_id):
+        if skill_id==28:return self._fresh_enemy_targets(6)
+        if skill_id==30:return {-1} if self._fresh_enemy_targets(12) else set()
+        return set()
 
     def _strict_native_options(self,opts):
         p=self.offer;stats=self.observed.stats
@@ -389,9 +397,9 @@ class ReverseBattle:
             elif kind=='skill':
                 if sid==f['attack']:allowed=enemies
                 elif sid==f['guard']:allowed={-1}
-                elif sid in (14,15,25,28,33,34) and sid in f['skills'] and sid in f['learned']:
+                elif sid in (14,15,25,28,30,33,34) and sid in f['skills'] and sid in f['learned']:
                     if sid==14:allowed=enemies
-                    elif sid==28:allowed=self._skill28_targets()
+                    elif sid in (28,30):allowed=self._reviewed_enemy_skill_targets(sid)
                     elif sid==15:allowed={-1} if self.phase=='joined' and all_ally_heal else set()
                     elif sid==25:allowed={-1} if self.phase=='joined' and enemies else set()
                     elif sid==33:allowed=dead_allies
@@ -441,18 +449,20 @@ class ReverseBattle:
             return self.input.open(1,msg,self.observed,{1,2})
         if kind=='reverse_input_choose':
             if slot!=1:raise CommandError('only host chooses reverse input')
-            if (self.strict_skill_enabled and msg.get('kind')=='skill' and msg.get('item')==28 and
-                    28 not in (self.offer['fidelity']['attack'],self.offer['fidelity']['guard'])):
+            skill_id=msg.get('item')
+            if (self.strict_skill_enabled and msg.get('kind')=='skill' and skill_id in (28,30) and
+                    skill_id not in (self.offer['fidelity']['attack'],self.offer['fidelity']['guard'])):
                 target=msg.get('target')
-                if not integer(target,0,63) or target not in self._skill28_targets():
-                    raise CommandError('native skill28 target/caster no longer available')
+                if not integer(target,-1,63) or target not in self._reviewed_enemy_skill_targets(skill_id):
+                    raise CommandError('native reviewed enemy skill target/caster no longer available')
             return self.input.choose(2,msg,self.observed,{1,2})
         if slot!=2:raise CommandError('only native guest finishes reverse input')
         pending=self.input.pending
         if (self.strict_skill_enabled and msg.get('accepted') is True and pending and pending['choice'] and
-                pending['choice'][:2]==['skill',28] and 28 not in (self.offer['fidelity']['attack'],self.offer['fidelity']['guard']) and
-                pending['choice'][2] not in self._skill28_targets()):
-            raise CommandError('native skill28 target/caster no longer available')
+                pending['choice'][0]=='skill' and pending['choice'][1] in (28,30) and
+                pending['choice'][1] not in (self.offer['fidelity']['attack'],self.offer['fidelity']['guard']) and
+                pending['choice'][2] not in self._reviewed_enemy_skill_targets(pending['choice'][1])):
+            raise CommandError('native reviewed enemy skill target/caster no longer available')
         is_escape=bool(pending and pending['choice'] and pending['choice'][0]=='escape' and msg.get('accepted') is True)
         is_item=bool(pending and pending['choice'] and pending['choice'][0]=='item' and msg.get('accepted') is True)
         if is_item:
@@ -655,7 +665,8 @@ class ReverseBattle:
         if slot==2 and self.owner_escape_enabled and self.phase=='owner_escape_reserved' and t and t['kind']=='escape' and t['intent']==self._transition_report(msg):return False
         if (not self.owner_escape_enabled or slot!=2 or self.phase!='joined' or session.online()!={1,2} or
                 self.input.pending or self.item_attempt is not None or self.escape_attempt is not None or self.partial_proof is not None or self.owner_transition or
-                self.owner_departure or not self._owner_near(session) or not integer(msg.get('owner_actor'),self.owner_actor,self.owner_actor) or
+                self.owner_departure or not session.players[2].position_confirmed or not self._owner_near(session) or
+                not integer(msg.get('owner_actor'),self.owner_actor,self.owner_actor) or
                 any(msg.get(k) is not True for k in ('native_input','safe_boundary','can_escape'))):
             raise CommandError('native owner escape intent unavailable')
         stats=self._owner_stats(True)
@@ -740,7 +751,8 @@ class ReverseBattle:
         d=self.owner_departure;pos=session.players[2].pos;t=self.owner_transition
         if slot==2 and self.owner_escape_enabled and self.phase=='owner_rejoin_permitted' and t and t['kind']=='rejoin' and t['intent']==self._transition_report(msg):return False
         if (not self.owner_escape_enabled or slot!=2 or self.phase!='owner_departed' or session.online()!={1,2} or
-                not d or not d['outside_seen'] or not self._owner_near(session) or not pos or pos.get('seq',0)!=d['position_seq'] or
+                not d or not d['outside_seen'] or not session.players[2].position_confirmed or
+                not self._owner_near(session) or not pos or pos.get('seq',0)!=d['position_seq'] or
                 not integer(msg.get('departure_id'),d['id'],d['id']) or not integer(msg.get('owner_actor'),self.owner_actor,self.owner_actor) or
                 self.input.pending or self.item_attempt is not None or self.escape_attempt is not None or self.owner_transition or self.owner_victory_proof or self.owner_terminal_proof or msg.get('safe_boundary') is not True):
             raise CommandError('native owner rejoin requires actual outside then nearby movement')

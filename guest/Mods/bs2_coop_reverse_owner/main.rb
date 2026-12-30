@@ -1311,9 +1311,9 @@ module BS2CoopReverseOwner
     join_fatal('native item proof '+e.class.to_s+' '+e.message.to_s[0,100])
   end
   def self.private_all_skill_enabled?(id)
-    [15,25].include?(id) && ENV['BS2_REVERSE_SKILL'+id.to_s+'_PRIVATE']=='1'
+    [15,25,30].include?(id) && ENV['BS2_REVERSE_SKILL'+id.to_s+'_PRIVATE']=='1'
   end
-  # Only two exact original empty-note normal actions. The native scope
+  # Exact original reviewed empty-note normal actions. The native scope
   # resolves all living friends/enemies; the remote client supplies no list.
   def self.remote_all_skill_targets(a,id)
     return [] unless private_all_skill_enabled?(id) && action_live? && !owner_departed? && !@owner_transition && @join[:candidate] &&
@@ -1326,11 +1326,16 @@ module BS2CoopReverseOwner
       item.occasion==(healing ? 0 : 1) && item.stype_id==1 && item.mp_cost==12 && item.tp_cost==0 &&
       item.hit_type==(healing ? 0 : 2) && item.success_rate==100 && item.repeats==1 && item.tp_gain==0 &&
       item.speed==0 && item.required_wtype_id1==0 && item.required_wtype_id2==0 && item.note.empty? && item.effects.empty? &&
-      item.damage.type==(healing ? 3 : 1) && item.damage.element_id==9 && item.damage.variance==20 &&
+      item.damage.type==(healing ? 3 : 1) && item.damage.element_id==(id==30 ? 10 : 9) && item.damage.variance==20 &&
       item.damage.critical==(!healing) && !item.need_selection?
     formula=item.damage.formula
     return [] unless formula.is_a?(String) && formula.bytesize<=128 &&
       formula =~ /\A(?:[0-9.()+*\/\-\s]|[ab]\.(?:atk|def|mat|mdf|agi|luk|mhp|mmp|hp|mp))+\z/
+    if id==30
+      reviewed=$data_skills[25]
+      return [] unless reviewed.is_a?(RPG::Skill) && formula==reviewed.damage.formula &&
+        remote_quick_idle?(SceneManager.scene)
+    end
     return [] unless item.item_cost==0 && a.skill_gold_cost(item)==0 && a.skill_hp_cost(item)==0 &&
       a.skill_mp_cost(item)==12 && a.skill_tp_cost(item)==0 && a.mp>=12 && a.usable?(item)
     actors=$game_party.battle_members
@@ -1431,7 +1436,7 @@ module BS2CoopReverseOwner
       single_targets=remote_single_skill_targets(a,id)
       options[id]=single_targets unless single_targets.empty?
     end
-    [15,25].each do |id|
+    [15,25,30].each do |id|
       all_targets=remote_all_skill_targets(a,id)
       options[id]=all_targets unless all_targets.empty?
     end

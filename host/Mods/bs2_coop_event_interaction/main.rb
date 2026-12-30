@@ -13,6 +13,7 @@ module BS2CoopEventInteraction
   PICKUP_POSITIONS={[29,19]=>[1,8],[37,55]=>[60,40],[37,56]=>[55,61],[37,58]=>[16,59],[37,59]=>[12,57],[37,60]=>[21,39],[37,61]=>[42,40],[37,62]=>[10,24],[37,63]=>[25,29],[37,64]=>[45,25],[37,65]=>[62,26],[37,66]=>[34,25],[37,67]=>[56,11],[37,69]=>[38,8],[37,70]=>[15,8],[37,72]=>[9,10],[37,73]=>[22,8],[37,74]=>[7,33],[47,12]=>[21,4],[47,13]=>[21,16],[47,14]=>[2,5],[47,15]=>[1,17],[47,16]=>[7,23],[51,61]=>[16,44],[51,62]=>[22,44],[51,63]=>[15,17],[51,64]=>[5,31],[51,65]=>[23,25],[52,27]=>[16,37],[53,22]=>[5,68],[53,23]=>[43,70],[53,24]=>[51,49],[53,25]=>[49,69],[53,26]=>[22,46],[53,27]=>[26,53],[53,28]=>[31,65],[53,29]=>[22,56],[53,57]=>[53,24],[53,59]=>[28,59],[53,60]=>[27,53]}
   STAGED_QUEST_PAGES={[51,95]=>[[0,[121,241,250,101,401,101,401,401,401,102,402,101,401,250,101,401,401,101,401,401,401,212,205,505,505,505,505,505,505,505,505,505,505,505,230,121,0,404,121,0],[[121,[7,7,0]],[121,[108,108,0]],[121,[7,7,1]]]]],[51,96]=>[[1,[205,505,505,212,121,0],[[121,[109,109,0]]]]],[51,97]=>[[1,[205,505,505,212,121,0],[[121,[109,109,0]]]]]}
   QUEST_PAGES.merge!(STAGED_QUEST_PAGES)
+  QUEST_PAGES[[1,6]] << [1,[250,101,401,250,230,205,505,505,505,505,505,505,505,505,505,505,230,251,250,121,224,0],[[121,[27,27,0]]]]
   QUEST_PAGES[[1,6]] << [1,[250,101,401,0],[]]
   QUEST_PAGES[[101,16]]=[
     [0,[123,0],[[123,['A',0]]]],[0,[123,0],[[123,['B',0]]]],[0,[123,0],[[123,['C',0]]]],[0,[123,0],[[123,['D',0]]]],
@@ -360,7 +361,7 @@ module BS2CoopEventInteraction
     false
   end
   # Early m37 NPC dialogue: original temporary presentation flag only.
-  # Map1/e6: only the reviewed shared text pages can be proxied. The
+  # Map1/e6: only the reviewed shared stages can be proxied. The
   # highest native condition wins; private routes remain excluded. Verify
   # the active page AND list identity to reject stale pre-refresh pages.
   def self.map1_e6_stage(e)
@@ -401,8 +402,67 @@ module BS2CoopEventInteraction
   rescue StandardError
     nil
   end
+  # Map1/e6 page2's only movement is the original event8 (never player).
+  # Verify the hidden later pages too: the guest receives only s27, never
+  # executes the host NPC route. No graphic names or game text are copied.
+  def self.map1_e8_actor_ready?
+    return false unless $game_map && $game_map.map_id==1 && !$game_switches[27] && !$game_switches[515]
+    npc=$game_map.events[8]
+    return false unless npc && !npc.instance_variable_get(:@erased) && [npc.x,npc.y]==[23,45]
+    source=npc.instance_variable_get(:@event)
+    page=npc.instance_variable_get(:@page)
+    return false unless source && source.id==8 && [source.x,source.y]==[23,45] && source.pages.length==3 && page.equal?(source.pages[0])
+    return false unless npc.instance_variable_get(:@list).equal?(page.list) && npc.instance_variable_get(:@trigger)==0 &&
+      npc.instance_variable_get(:@priority_type)==1 && npc.instance_variable_get(:@through)==true && npc.instance_variable_get(:@move_type)==0
+    return false if npc.moving? || npc.jumping? || npc.instance_variable_get(:@move_route_forcing)
+    source.pages.each_with_index do |p,i|
+      c=p.condition
+      return false if [c.switch2_valid,c.variable_valid,c.self_switch_valid,c.item_valid,c.actor_valid].any?
+      return false unless (i==0 ? !c.switch1_valid : (c.switch1_valid && c.switch1_id==(i==1 ? 27 : 515)))
+      return false unless p.trigger==0 && p.move_type==0 && p.priority_type==(i==0 ? 1 : 0) && p.through==(i==0) &&
+        p.move_speed==(i==0 ? 5 : 3) && p.move_frequency==(i==0 ? 5 : 3) && p.direction_fix==(i==0) &&
+        p.walk_anime==(i!=0) && !p.step_anime && p.list.map{|cmd|[cmd.code,cmd.indent,cmd.parameters]}==[[0,0,[]]] &&
+        p.move_route.repeat && !p.move_route.skippable && !p.move_route.wait &&
+        p.move_route.list.map{|cmd|[cmd.code,cmd.parameters]}==[[0,[]]]
+      g=p.graphic
+      return false unless g && g.tile_id==0 && g.direction==2 && g.character_name.is_a?(String)
+      return false unless (i==0 ? (!g.character_name.empty? && g.character_index==6 && g.pattern==1) :
+        (g.character_name.empty? && g.character_index==0 && g.pattern==0))
+    end
+    npc.instance_variable_get(:@tile_id)==0 && npc.instance_variable_get(:@character_name)==page.graphic.character_name
+  rescue StandardError
+    false
+  end
+  def self.map1_e6_stage2_page?(e,list,trigger)
+    return false unless map1_e6_stage(e)==2 && quest_page?(list,1,6,trigger) &&
+      $game_self_switches[[1,6,'A']] && $game_self_switches[[1,6,'B']] && map1_e8_actor_ready?
+    return false unless list.map{|cmd|[cmd.code,cmd.indent]}==[250,101,401,250,230,205,505,505,505,505,505,505,505,505,505,505,230,251,250,121,224,0].map{|code|[code,0]}
+    return false unless list.equal?(e.instance_variable_get(:@list)) && list[-1].parameters==[]
+    return false unless list[1].parameters==['',0,1,2] && list[2].parameters.length==1 && list[2].parameters[0].is_a?(String)
+    audio_ok=[[0,100],[3,115],[18,100]].all? do |i,pitch|
+      args=list[i].parameters
+      args.length==1 && args[0].is_a?(RPG::SE) && args[0].volume==80 && args[0].pitch==pitch
+    end
+    return false unless audio_ok
+    return false unless list[4].parameters==[1] && list[16].parameters==[1] && list[17].parameters==[] && list[19].parameters==[27,27,0]
+    args=list[5].parameters
+    return false unless args.length==2 && args[0]==8 && args[1].is_a?(RPG::MoveRoute)
+    route=args[1]
+    return false unless !route.repeat && !route.skippable && route.wait && route.list.length==11 &&
+      route.list.all?{|cmd|cmd.is_a?(RPG::MoveCommand)} && route.list.map{|cmd|[cmd.code,cmd.parameters]}==([[1,[]]]*10+[[0,[]]])
+    embedded_ok=list[6,10].all? do |cmd|
+      par=cmd.parameters
+      par.length==1 && par[0].is_a?(RPG::MoveCommand) && par[0].code==1 && par[0].parameters==[]
+    end
+    return false unless embedded_ok
+    flash=list[20].parameters
+    flash.length==3 && flash[0].is_a?(Color) && [flash[0].red,flash[0].green,flash[0].blue,flash[0].alpha]==[255,0,0,204] && flash[1..-1]==[30,true]
+  rescue StandardError
+    false
+  end
   def self.map1_e6_shared_page?(e,list,trigger)
     stage=map1_e6_stage(e)
+    return map1_e6_stage2_page?(e,list,trigger) if stage==2
     return false unless [0,1,3].include?(stage) && quest_page?(list,1,6,trigger)
     codes=stage==3 ? [250,101,401,0] : [250,101,401,123,0]
     return false unless list.map{|cmd|[cmd.code,cmd.indent]}==codes.map{|code|[code,0]}

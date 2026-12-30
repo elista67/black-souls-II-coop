@@ -12,7 +12,9 @@ class Client:
         self.seq = 0
         self.snapshot = None
 
-    async def connect(self, host, port, name, password='', resume=None, build_id=None):
+    async def connect(self, host, port, name, password='', resume=None, build_id=None, expected_slot=None):
+        if expected_slot is not None and not integer(expected_slot,1,2):
+            raise ConnectionFailure('game-role-mismatch')
         try:
             self.reader, self.writer = await asyncio.wait_for(asyncio.open_connection(host, port, limit=MAX_FRAME), 5)
         except (OSError, TimeoutError) as exc:
@@ -20,6 +22,7 @@ class Client:
         try:
             message = {'type':'hello', 'version':VERSION, 'name':name, 'password':password}
             if build_id is not None:message['build_id']=build_id
+            if expected_slot is not None:message['expected_slot']=expected_slot
             if resume is not None:
                 message['resume'] = resume
             await send(self.writer, message)
@@ -33,6 +36,8 @@ class Client:
                 not 16 <= len(response['resume']) <= 128 or
                 not integer(response['next_seq'],0,2**53)):
                 raise ConnectionFailure('game-response-invalid')
+            if expected_slot is not None and response['id']!=expected_slot:
+                raise ConnectionFailure('game-role-mismatch')
             self.id, self.token, self.seq = response['id'], response['resume'], response['next_seq']
             return response
         except ConnectionFailure:
@@ -95,7 +100,8 @@ class Client:
         await send(self.writer,{'type':'ping'})
 
     async def next_message(self):
-        msg = await receive(self.reader)
+        # Only the authenticated server stream may use the snapshot budget.
+        msg = await receive(self.reader,allow_snapshot=True)
         if msg is None:
             raise EOFError('server disconnected')
         if msg['type'] == 'snapshot':
@@ -106,7 +112,7 @@ class Client:
         if self.snapshot is None:
             return []
         return [p for p in self.snapshot['players'] if p['id'] != self.id and p['online']
-                and p['position'] is not None and p['position']['map_id'] == map_id]
+                and p.get('position_ready') is not False and p['position'] is not None and p['position']['map_id'] == map_id]
 
     async def close(self):
         if self.writer:

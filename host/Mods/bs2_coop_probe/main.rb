@@ -108,12 +108,18 @@ module BS2CoopProbe
     @ticks += 1
     return unless @ticks % 6 == 1
     return unless defined?($game_map) && $game_map && defined?($game_player) && $game_player
+    return if $game_player.transfer?
     row = [$game_map.map_id, $game_player.x, $game_player.y, $game_player.direction].map { |v| Integer(v) }
     return unless row[0] > 0 && row[1] >= 0 && row[2] >= 0 && [2, 4, 6, 8].include?(row[3])
-    return if row == @last
+    # A resumed bridge needs current native confirmation even if the actor
+    # remains still. Rewriting the same row does not send new movement.
+    return if row == @last && @ticks%30!=1
     File.open(File.join(ROOT, 'position.tsv'), 'wb') { |f| f.write(row.join("\t") + "\n") }
     log('MAP ' + row.join(' ')) if @last.nil? || @last[0] != row[0]
     @last = row
+  rescue IOError,SystemCallError
+    # Retry a transient sharing violation on the next native frame.
+    nil
   rescue StandardError => e
     @failed = true
     log('PROBE_DISABLED ' + e.class.to_s)
