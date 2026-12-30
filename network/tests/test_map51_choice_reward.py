@@ -9,7 +9,7 @@ from client import Client
 from protocol import MAX_FRAME, ProtocolError
 from server import Session
 from quest_rules import QUEST_PAGES, STAGED_QUEST_PAGES, MAP51_CHOICE_REWARD_PAGE, MAP51_CHOICE_REMINDER_PAGE
-from story_progress_rules import STORY_RULES, PRE_CHOICE_REWARD_STORY_RULES, CHOICE_REWARD_RULES
+from story_progress_rules import STORY_RULES, PRE_CHOICE_REWARD_STORY_RULES, CHOICE_REWARD_RULES, PRE_BONFIRE_STORY_RULES
 from story_event_rules import ALL_EVENT_RULES
 from checkpoint_repo import CheckpointRepository, CheckpointError
 from world_progress_store import ProgressStore
@@ -21,7 +21,7 @@ class ChoiceRewardContract(unittest.TestCase):
         self.assertEqual(len(STAGED_QUEST_PAGES[(51,95)]),1)
         self.assertEqual(QUEST_PAGES[(51,95)][1:],[MAP51_CHOICE_REWARD_PAGE,MAP51_CHOICE_REMINDER_PAGE])
         self.assertEqual(CHOICE_REWARD_RULES,{FLAG:'bool'})
-        self.assertEqual(set(STORY_RULES)-set(PRE_CHOICE_REWARD_STORY_RULES),{FLAG})
+        self.assertEqual(set(PRE_BONFIRE_STORY_RULES)-set(PRE_CHOICE_REWARD_STORY_RULES),{FLAG})
         self.assertEqual(MAP51_CHOICE_REWARD_PAGE[2],[(121,[7,7,0]),(123,['A',0]),(121,[7,7,1])])
         self.assertNotIn(123,MAP51_CHOICE_REMINDER_PAGE[1])
         for page in [MAP51_CHOICE_REWARD_PAGE,MAP51_CHOICE_REMINDER_PAGE]:

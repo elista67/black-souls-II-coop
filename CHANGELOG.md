@@ -4,6 +4,9 @@
 
 ## Русский
 
+### v0.49-alpha
+- Добавлена совместная активация одного костра (карта 29, событие 15). Отдых каждого игрока остался оригинальным и индивидуальным. Нативно проверено отсутствие изменений личного состояния при активации, отдельный отдых обоих, создание F5-сохранения из 91 ключа, восстановление с новым гостем и совместимость проверенного прежнего кооп-сейва из 90 ключей. Все исходные контрольные сохранения сохранены без изменений.
+
 ### v0.48-alpha
 - В обычном режиме совместного боя исправлена смена формы противника №5 ↔ №7 в двух исходных встречах: карта 51/событие 16 и карта 53/событие 19, отряд 4. Превращение выполняет оригинальная игра хоста, гость видит того же противника и исходный спрайт без повторного запуска боя.
 - В обеих встречах проверены совместный старт и вступление гостя уже после превращения (реальный шаг с расстояния 6 до 5 клеток), обратное превращение, новый выбор действий и отклонение устаревших команд.
@@ -155,6 +158,9 @@
 ---
 
 ## English
+
+### v0.49-alpha
+- Added shared activation for one bonfire (map 29, event 15), preserving individual original rest. Native tests verified no personal state changes on activation, separate rest by both players, creation of a 91-key F5 checkpoint, restoration with a fresh guest and compatibility with a reviewed prior 90-key co-op checkpoint. Original checkpoint files remained unchanged.
 
 ### v0.48-alpha
 - Normal shared combat now handles enemy #5 ↔ #7 transformations in two reviewed original encounters: map 51/event 16 and map 53/event 19, troop 4. The host runs the original transformation and the guest sees the same enemy and original sprite without restarting the battle.

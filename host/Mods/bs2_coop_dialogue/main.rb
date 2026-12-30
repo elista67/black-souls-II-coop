@@ -61,7 +61,8 @@ module BS2CoopDialogue
     texts=$game_message.texts.map{|v|v.to_s}
     choices=$game_message.choices.map{|v|v.to_s}
     # Intro/class selection is personal; publish inactive instead of copying its choices.
-    active=defined?(BS2Progress) && !BS2Progress.personal_intro_map? && $game_message.busy? && (!texts.empty? || !choices.empty?)
+    private_rest=defined?(BS2CoopEventInteraction) && BS2CoopEventInteraction.bonfire_private_rest?
+    active=!private_rest && defined?(BS2Progress) && !BS2Progress.personal_intro_map? && $game_message.busy? && (!texts.empty? || !choices.empty?)
     proc=active && !choices.empty? ? $game_message.choice_proc : nil
     row=active ? [m,true,$game_message.background,$game_message.position,$game_message.face_name,$game_message.face_index,texts,choices] : [m,false]
     return if !force && row==@last && proc.equal?(@last_proc)

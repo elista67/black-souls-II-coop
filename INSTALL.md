@@ -6,7 +6,7 @@
 
 ### 1. Подготовь игру
 
-- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.48-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
+- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.49-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
 - Сделай отдельную копию своей игры, чтобы оригинал и сохранения остались нетронутыми.
 - Установи [загрузчик модов Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 в эту копию игры.
 - Если на компьютере нет Python, установи его. Для тестов использовался Python 3.14.
@@ -94,7 +94,7 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 ### Участие в бою
 
-**v0.48:** в двух проверенных боях хоста с превращением противника (карта 51, событие 16; карта 53, событие 19; отряд 4) гостю не нужно перезапускать бой. Останься рядом или подойди к отметке BATTLE на расстояние до пяти клеток уже после превращения. Спрайт и новое меню действий обновятся автоматически. Для обоих игроков установи одинаковую v0.48; экспериментальный режим боя гостя для этих двух проверок не нужен. Остальные трансформирующиеся боссы пока не подтверждены.
+**v0.48:** в двух проверенных боях хоста с превращением противника (карта 51, событие 16; карта 53, событие 19; отряд 4) гостю не нужно перезапускать бой. Останься рядом или подойди к отметке BATTLE на расстояние до пяти клеток уже после превращения. Спрайт и новое меню действий обновятся автоматически. Для обоих игроков установи одинаковую v0.49; экспериментальный режим боя гостя для этих двух проверок не нужен. Остальные трансформирующиеся боссы пока не подтверждены.
 
 Если бой начинает хост и гость стоит на расстоянии до 5 клеток, гость автоматически вступает в бой. Если дальше — остаётся на карте. Подойди к метке `BATTLE`, чтобы присоединиться к уже начатому сражению. Для побега используй обычную команду Escape на своём ходу. После побега можно вернуться, сначала отойдя за пределы радиуса: после этого подойди обратно. Если другой игрок всё ещё выбирает действие, вступление дождётся безопасной границы хода. На разных картах можно одновременно сражаться отдельно: гость поддерживает 32 проверенных боевых события. После боя гостя дождись завершения боя хоста, чтобы зафиксировать результат. Побег не выдаёт награду; при поражении гостя выполняется оригинальный сценарий гибели и возрождения (при несовместимом сценарии — безопасный возврат с 1 HP). На одной карте игроки могут начать отдельные бои с разными врагами в любом порядке, если находятся дальше 5 клеток друг от друга. Метка `GUEST BATTLE` показывает отдельный бой гостя. В обычном режиме хост в самостоятельный бой гостя не вступает. В совместном бою погибший игрок наблюдает без команд, пока другой сражается. Raise восстанавливает участие; если напарник побеждает без воскрешения, погибший возрождается у своего костра и теряет души. При сбое синхронизации гостя мод удерживает восстановление до подтверждения. При общей гибели в проверенных боевых событиях каждый игрок проходит собственное возрождение. Окно можно свернуть: в тестах бой и синхронизация продолжались.
 
@@ -106,6 +106,8 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 
 В v0.44 в экспериментальном бою гостя добавлены отряд 68 на карте 37 (событие 8) и навык №9: гарантированное попадание по всем живым противникам без расхода MP/TP. Проверена нативная победа, по 300 душ каждому.
+
+**v0.49 — костёр:** на карте 29 хост открывает костёр для обоих, либо гость взаимодействует с ним рядом с хостом. После открытия каждый отдельно выбирает отдых в обычном игровом меню; состояние напарника не меняется. Остальные костры пока не расширены этим механизмом. Прежний проверенный 90-ключевой кооп-сейв загружается; точка возрождения гостя после перезапуска отдельно не гарантируется.
 
 ### 4. Сохранение и обновление
 
@@ -126,7 +128,7 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 ### 1. Prepare the game
 
-- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.48-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
+- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.49-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
 - Make a separate copy of your own game to protect the original and your saves.
 - Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 in that game copy.
 - If you do not have Python installed, install it. Python 3.14 was used for testing.
@@ -214,7 +216,7 @@ Enter the same session password on both PCs (at least 12 characters). Click OK i
 
 ### Joining and escaping battles
 
-**v0.48:** in two reviewed transforming-enemy encounters started by the host (map 51, event 16; map 53, event 19; troop 4), the guest does not need to restart the fight. Stay nearby or approach the BATTLE marker within five tiles after the transformation. The sprite and fresh action menu update automatically. Install the same v0.48 on both players; the experimental guest-started mode is not needed for these two verified encounters. Other transforming bosses remain unverified.
+**v0.48:** in two reviewed transforming-enemy encounters started by the host (map 51, event 16; map 53, event 19; troop 4), the guest does not need to restart the fight. Stay nearby or approach the BATTLE marker within five tiles after the transformation. The sprite and fresh action menu update automatically. Install the same v0.49 on both players; the experimental guest-started mode is not needed for these two verified encounters. Other transforming bosses remain unverified.
 
 If the host starts a fight and the guest is within 5 tiles, the guest joins automatically. If farther away, they remain on the map. Approach the `BATTLE` marker to join an ongoing fight. Use Escape on your own turn to flee. To rejoin after fleeing, first leave the battle radius and then return. If the other player is choosing an action, joining waits for a safe point. On different maps the players can fight separately (32 reviewed guest battle events). The guest result is finalized when the host finishes its fight. Escape awards no loot; the guest defeat runs the original death and respawn sequence (safe 1 HP fallback if the sequence is incompatible). On the same map separated players can start different fights in either order (more than five tiles apart). The `GUEST BATTLE` marker identifies the independent guest fight. In normal mode the host cannot join a guest-owned fight. In a shared fight, a dead player spectates without commands while the other continues. Raise restores participation; if the partner wins without revival, the dead player respawns at their bonfire and loses souls. A guest sync failure holds recovery until confirmed. When both players are defeated in a reviewed encounter, each runs their own native respawn sequence. Both clients were tested continuing combat and sync while minimized.
 
@@ -226,6 +228,8 @@ If the host starts a fight and the guest is within 5 tiles, the guest joins auto
 
 
 v0.44 adds troop 68 on map 37 (event 8) and native skill #9 in experimental guest-started battles: certain-hit, all living enemies, no MP/TP cost. Native victory verified, 300 souls per player.
+
+**v0.49 — bonfire:** on map 29, the host activates the bonfire for both players, or a nearby guest interacts to request activation through the host. After unlocking it, each player rests independently in the original menu; the partner is unaffected. Other bonfires are not expanded by this mechanism. A reviewed prior 90-key co-op checkpoint loads; guest respawn persistence across restart is not guaranteed.
 
 ### 4. Saving and updating
 
