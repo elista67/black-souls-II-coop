@@ -4,6 +4,11 @@
 
 ## Русский
 
+### v0.48-alpha
+- В обычном режиме совместного боя исправлена смена формы противника №5 ↔ №7 в двух исходных встречах: карта 51/событие 16 и карта 53/событие 19, отряд 4. Превращение выполняет оригинальная игра хоста, гость видит того же противника и исходный спрайт без повторного запуска боя.
+- В обеих встречах проверены совместный старт и вступление гостя уже после превращения (реальный шаг с расстояния 6 до 5 клеток), обратное превращение, новый выбор действий и отклонение устаревших команд.
+- Четыре нативных теста с двумя копиями игры на одном ПК завершились победой: каждый игрок получил 338 душ, награды не дублировались, обычные сохранения не изменились. Другие трансформирующиеся боссы, полное прохождение и игра с двух физических ПК не подтверждены.
+
 ### v0.47-alpha
 - Добавлен отряд 70 на карте 37 (событие 8): три экземпляра врага №41. Теперь экспериментальный бой гостя поддерживает восемь проверенных встреч.
 - В двух настоящих клиентах на одном ПК оба игрока применили оригинальный навык №9 по всем живым целям, включая действие гостя после гибели двух противников. Подтверждены победа и отдельная награда по 900 душ каждому без повторной выдачи. Обычные сейвы не изменены.
@@ -150,6 +155,11 @@
 ---
 
 ## English
+
+### v0.48-alpha
+- Normal shared combat now handles enemy #5 ↔ #7 transformations in two reviewed original encounters: map 51/event 16 and map 53/event 19, troop 4. The host runs the original transformation and the guest sees the same enemy and original sprite without restarting the battle.
+- Joint starts and guest late joins after transformation (a real step from six to five tiles), the reverse transformation, fresh action selection and stale command rejection were verified in both encounters.
+- Four native tests with two game copies on one PC ended in victory: 338 souls per player, no duplicate rewards or changes to ordinary saves. Other transforming bosses, the full campaign and multiplayer across two physical PCs remain unverified.
 
 ### v0.47-alpha
 - Added map 37 (event 8), troop 70: three instances of enemy #41. Experimental guest-started battles now cover eight reviewed encounters.

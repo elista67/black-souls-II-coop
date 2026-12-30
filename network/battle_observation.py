@@ -7,6 +7,10 @@ from protocol import integer
 from battle_stats import validate_stats
 
 MAX_HISTORY=8
+# Only the two original map encounters containing troop4's exact native
+# enemy5<->7 turn-ending transformation are eligible for a transform lane.
+HOST_TRANSFORM_CONTEXTS=frozenset({(51,16,4),(53,19,4)})
+HOST_TRANSFORM_IDS=frozenset({5,7})
 
 class BattleObservation:
     def __init__(self):
@@ -24,6 +28,20 @@ class BattleObservation:
         self.escape_result=None
         self.host_left=False
         self.bgm=None
+        self.transform_event=None
+        self.transform_enemy_id=None
+        self.enemy_roster_seq=0
+        self.transform_start_seq=0
+
+    def transform_stats_ready(self):
+        if self.transform_event is None:return True
+        return bool(self.stats is not None and self.stats_seq>=self.enemy_roster_seq and
+                    [(row[0],row[1]) for row in self.stats['enemies']]==[(self.transform_enemy_id,0)])
+
+    def transform_snapshot(self):
+        if self.transform_event is None:return None
+        return {'event_id':self.transform_event,'battle_seq':self.transform_start_seq,'seq':self.enemy_roster_seq,
+                'index':0,'enemy_id':self.transform_enemy_id}
 
     def apply(self,msg):
         seq=msg.get('seq')
@@ -40,6 +58,14 @@ class BattleObservation:
             if location is None and actor!=0:raise CommandError('guest requires battle location')
             absent=msg.get('host_left',False)
             if type(absent) is not bool or absent and (location is None or actor==0):raise CommandError('invalid initial host participation')
+            transform_event=msg.get('transform_event')
+            if 'transform_event' in msg and (location is None or not integer(transform_event,1,999999) or
+                    (location[0],transform_event,msg['troop']) not in HOST_TRANSFORM_CONTEXTS):
+                raise CommandError('unreviewed host transform encounter')
+            self.transform_event=transform_event
+            self.transform_enemy_id=5 if transform_event is not None else None
+            self.enemy_roster_seq=seq if transform_event is not None else 0
+            self.transform_start_seq=self.enemy_roster_seq
             self.location=list(location) if location is not None else None
             self.guest_actor=actor
             self.escape_result=None
@@ -84,9 +110,28 @@ class BattleObservation:
                 raise CommandError('invalid observed actor or item')
             self.actions.append({'seq':seq,'side':msg['side'],'subject':msg['subject'],'item':msg['item']})
             self.defeat_proof=None
+        elif event=='transform':
+            index,before,after=(msg.get(k) for k in ('index','from_enemy','to_enemy'))
+            if (self.state!='active' or self.transform_event is None or self.location is None or
+                    (self.location[0],self.transform_event,self.troop) not in HOST_TRANSFORM_CONTEXTS or
+                    not integer(index,0,0) or not integer(before,1,999999) or not integer(after,1,999999) or
+                    before!=self.transform_enemy_id or {before,after}!=HOST_TRANSFORM_IDS or
+                    not self.transform_stats_ready()):
+                raise CommandError('unreviewed or stale enemy transform proof')
+            # Only an explicit native transform observation may change the
+            # identity. A subsequent exact stats packet is required before
+            # any menu opens, including late join and reconnect.
+            self.transform_enemy_id=after
+            self.enemy_roster_seq=seq
+            self.stats=None
+            self.stats_seq=0
+            self.defeat_proof=None
         elif event=='stats':
             if self.state!='active':raise CommandError('battle stats outside active observation')
-            self.stats=validate_stats(msg.get('stats'))
+            stats=validate_stats(msg.get('stats'))
+            if self.transform_event is not None and [(row[0],row[1]) for row in stats['enemies']]!=[(self.transform_enemy_id,0)]:
+                raise CommandError('host transform stats lack matching native roster proof')
+            self.stats=stats
             self.stats_seq=seq
             actor_ids={row[0] for row in self.stats['actors']}
             if self.guest_actor:actor_ids.add(self.guest_actor)
@@ -132,6 +177,8 @@ class BattleObservation:
                 'paused':self.state=='active' and 1 not in online,
                 'actions':[dict(a) for a in self.actions], 'stats':self.stats}
         if self.location is not None:value.update(location=list(self.location),guest_actor=self.guest_actor)
+        transform=self.transform_snapshot()
+        if transform is not None:value['transform']=transform
         if self.escape_result is not None:value['escape_result']=list(self.escape_result)
         if self.host_left:value['host_left']=True
         if self.bgm is not None:value['bgm']=list(self.bgm)
@@ -154,6 +201,16 @@ def encode_observation(snapshot,status,player_id):
         actor=obs.get('guest_actor')
         if not isinstance(loc,list) or len(loc)!=3 or not integer(loc[0],1,999999) or any(not integer(v,0,99999) for v in loc[1:]) or not integer(actor,0,999999):raise ValueError('bad battle participation')
         rows.append('P\t'+'\t'.join(map(str,loc+[actor])))
+    transform=obs.get('transform')
+    if transform is not None:
+        if (not isinstance(transform,dict) or set(transform)!={'event_id','battle_seq','seq','index','enemy_id'} or
+                loc is None or not integer(transform['event_id'],1,999999) or
+                (loc[0],transform['event_id'],obs['troop']) not in HOST_TRANSFORM_CONTEXTS or
+                not integer(transform['seq'],1,obs['seq']) or
+                not integer(transform['battle_seq'],1,transform['seq']) or not integer(transform['index'],0,0) or
+                not integer(transform['enemy_id'],1,999999) or transform['enemy_id'] not in HOST_TRANSFORM_IDS):
+            raise ValueError('bad native transform marker')
+        rows.append('T\t'+'\t'.join(str(transform[k]) for k in ('event_id','battle_seq','seq','index','enemy_id')))
     if obs.get('host_left') is True:rows.append('H\t1')
     proof=obs.get('defeat_proof')
     if proof is not None:

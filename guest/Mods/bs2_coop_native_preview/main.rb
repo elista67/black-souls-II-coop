@@ -31,6 +31,48 @@ module BS2CoopNativePreview
     row=obs[1].find{|r|r.start_with?("P\t")}
     row && row.split("\t")[4].to_i==0
   end
+  def self.reviewed_t4_database?
+    db=$data_troops[4]
+    return false unless db && $data_enemies[5] && $data_enemies[7] &&
+      db.members.map{|m|[m.enemy_id,m.hidden]}==[[5,false]] && db.pages.length==2
+    p0,p1=db.pages;c0=p0.condition;c1=p1.condition
+    return false unless p0.span==1 && c0.turn_ending && !c0.turn_valid &&
+      !c0.enemy_valid && !c0.actor_valid && !c0.switch_valid
+    return false unless p1.span==0 && c1.turn_valid && c1.turn_a==0 && c1.turn_b==0 &&
+      !c1.turn_ending && !c1.enemy_valid && !c1.actor_valid && !c1.switch_valid
+    exact=[[111,0,[5,0,1,44]],[336,1,[0,7]],[0,1,[]],[411,0,[]],
+           [336,1,[0,5]],[0,1,[]],[412,0,[]],[0,0,[]]]
+    return false unless p0.list.map{|cmd|[cmd.code,cmd.indent,cmd.parameters]}==exact
+    # Match the entire numeric turn-zero contract, treating only native
+    # opaque dialogue/face content as local strings. No text is replicated.
+    p1_numeric=p1.list.map do |cmd|
+      args=cmd.parameters.dup
+      if [101,401].include?(cmd.code)
+        return false unless args[0].is_a?(String)
+        args[0]=:opaque
+      end
+      [cmd.code,cmd.indent,args]
+    end
+    return false unless p1_numeric==
+      [[111,0,[0,6,0]],[101,1,[:opaque,0,1,2]],[401,1,[:opaque]],
+       [117,1,[50]],[337,1,[0,218]],[230,1,[15]],[331,1,[0,1,1,13,true]],
+       [121,1,[6,6,1]],[0,1,[]],[411,0,[]],[0,1,[]],[412,0,[]],[0,0,[]]]
+    enemy_contract=[5,7].all? do |id|
+      e=$data_enemies[id]
+      e.id==id && e.params==[800,50,75,20,6,15,40,8] && e.exp==0 && e.gold==338 &&
+        e.battler_hue==0 && e.actions.map{|a|[a.skill_id,a.rating,a.condition_type,a.condition_param1,a.condition_param2]}==[[57,5,0,0,0]] &&
+        e.drop_items.map{|d|[d.kind,d.data_id,d.denominator]}==[[1,13,5],[1,3,1],[0,1,1]]
+    end
+    return false unless enemy_contract
+    skill=$data_skills[57];state=$data_states[44];common=$data_common_events[44]
+    skill && state && common && $data_enemies[5].battler_name!=$data_enemies[7].battler_name &&
+      [skill.id,skill.scope,skill.hit_type,skill.success_rate,skill.mp_cost,skill.tp_cost,skill.repeats]==[57,1,1,100,0,0,1] &&
+      skill.effects.map{|e|[e.code,e.data_id]}==[[21,0],[44,44]] &&
+      common.list.map{|cmd|[cmd.code,cmd.indent,cmd.parameters]}==[[333,0,[-1,0,44]],[0,0,[]]] &&
+      [state.restriction,state.auto_removal_timing,state.min_turns,state.max_turns,state.remove_at_battle_end,state.remove_by_damage,state.remove_by_walking]==[4,1,2,3,true,false,false]
+  rescue StandardError
+    false
+  end
   def self.snapshot
     obs=read_file('battle-observation.tsv','BS2OBS1')
     stats=read_file('battle-stats.tsv','BS2STATS1')
@@ -54,6 +96,20 @@ module BS2CoopNativePreview
       return nil unless id>0 && actors.any?{|a|a[0]==id}
       meta={:map=>map,:x=>x,:y=>y,:guest=>id}
     end
+    transform=nil
+    transform_rows=obs[1].select{|row|row.start_with?("T\t")}
+    unless transform_rows.empty?
+      return nil unless transform_rows.length==1
+      t=transform_rows[0].split("\t")
+      return nil unless t.length==6 && t[1..-1].all?{|v|v=~/\A[0-9]{1,16}\z/}
+      event_id,battle_seq,roster_seq,index,enemy_id=t[1..-1].map{|v|v.to_i}
+      return nil unless troop==4 && meta && [[51,16],[53,19]].include?([meta[:map],event_id]) &&
+        (1..obs[0][3].to_i).include?(roster_seq) && (1..roster_seq).include?(battle_seq) &&
+        index==0 && [5,7].include?(enemy_id) &&
+        stats[1].count{|row|row.start_with?("E\t")}==1 &&
+        enemies.map{|row|[row[0],row[1]]}==[[enemy_id,0]] && reviewed_t4_database?
+      transform={:event_id=>event_id,:battle_seq=>battle_seq,:seq=>roster_seq,:index=>index,:enemy_id=>enemy_id}
+    end
     escape=nil
     er=obs[1].find{|row|row.start_with?("R\t")}
     if er
@@ -68,12 +124,13 @@ module BS2CoopNativePreview
         cue=[name,a[2].to_i,a[3].to_i] if name.valid_encoding? && !name.include?('/') && !name.include?("\\") && !name.include?(':') && !name.include?('..') && (0..100).include?(a[2].to_i) && (50..150).include?(a[3].to_i)
       end
     end
-    {:seq=>obs[0][3].to_i,:troop=>troop,:actors=>actors,:enemies=>enemies,:participation=>meta,:escape=>escape,:bgm=>cue}
+    {:seq=>obs[0][3].to_i,:troop=>troop,:actors=>actors,:enemies=>enemies,:participation=>meta,:escape=>escape,:bgm=>cue,:transform=>transform}
   end
-  def self.guest_input_alive?(id)
-    snap=snapshot;meta=snap && snap[:participation]
+  def self.guest_input_alive?(id,roster_seq=nil)
+    snap=snapshot;meta=snap && snap[:participation];marker=snap && snap[:transform]
     row=snap && snap[:actors].find{|a|a[0]==id}
-    !!(row && row[2]>0 && (!meta || meta[:guest]==id))
+    !!(row && row[2]>0 && (!meta || meta[:guest]==id) &&
+      (marker ? roster_seq==marker[:seq] : roster_seq.nil?))
   end
   def self.enter(auto=false)
     return if defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
@@ -97,6 +154,7 @@ class Scene_CoopGuestPreview < Scene_Base
     capture_map_audio
     @created=[]
     @seq=-1
+    @t4_marker=nil
     @snapshot=BS2CoopNativePreview.snapshot
     raise 'No active remote battle snapshot' unless @snapshot
     # Clone all save-serializable world objects before switching globals.
@@ -200,7 +258,41 @@ class Scene_CoopGuestPreview < Scene_Base
       battler.instance_variable_set(:@ap,(row[7]*ATB::MAX_AP.to_f/1000).to_i)
     end
   end
+  def apply_t4_transform(snap)
+    proof=snap[:transform]
+    raise 'Missing native transform proof' if @t4_marker && !proof
+    return unless proof
+    raise 'Unreviewed native transform marker' unless snap[:troop]==4 && snap[:participation] &&
+      [[51,16],[53,19]].include?([snap[:participation][:map],proof[:event_id]]) &&
+      proof[:index]==0 && [5,7].include?(proof[:enemy_id]) &&
+      BS2CoopNativePreview.reviewed_t4_database? && $game_troop.members.length==1 &&
+      snap[:enemies].map{|row|[row[0],row[1]]}==[[proof[:enemy_id],0]]
+    if @t4_marker
+      raise 'Stale or changed native transform proof' if @t4_marker[:event_id]!=proof[:event_id] ||
+        @t4_marker[:battle_seq]!=proof[:battle_seq] || proof[:seq]<@t4_marker[:seq] ||
+        (proof[:seq]==@t4_marker[:seq] && proof[:enemy_id]!=@t4_marker[:enemy_id])
+    end
+    enemy=$game_troop.members[0]
+    raise 'Unreviewed local mirror enemy' unless enemy && enemy.index==0 && [5,7].include?(enemy.enemy_id)
+    if enemy.enemy_id!=proof[:enemy_id]
+      raise 'Transform already applied or stale' if @t4_marker && proof[:seq]<=@t4_marker[:seq]
+      # Exactly the real native method on the same isolated mirror object.
+      # Native Sprite_Battler notices the changed battler_name/hue on update.
+      # Never rebuild the troop, heal it, or execute a guest troop script.
+      before=enemy.enemy_id
+      # In the original method make_actions runs only when actions exist.
+      # The passive mirror must never invoke AI while switching its sprite.
+      actions=enemy.instance_variable_get(:@actions)
+      raise 'Unexpected mirror enemy actions' unless actions.is_a?(Array) && actions.empty?
+      enemy.transform(proof[:enemy_id])
+      raise 'Native mirror transform failed' unless enemy.enemy_id==proof[:enemy_id] &&
+        $game_troop.members[0].equal?(enemy) && enemy.instance_variable_get(:@actions).empty?
+      BS2CoopNativePreview.log('T4_MIRROR_TRANSFORM',before,enemy.enemy_id,proof[:seq])
+    end
+    @t4_marker=proof.dup
+  end
   def apply_snapshot(snap)
+    apply_t4_transform(snap)
     ids=snap[:actors].map{|a|a[0]}
     if snap[:participation]
       $game_party.all_members.map{|a|a.id}.each{|id|$game_party.remove_actor(id) unless ids.include?(id)}
@@ -325,7 +417,9 @@ class Scene_CoopGuestPreview < Scene_Base
     receipt=BS2CoopInputView.receipt
     @native_input_request=nil if receipt=='rejected'
     state=BS2CoopInputView.read_state
-    if !state || state[:phase]!='waiting' || state[:paused]
+    if !state || state[:phase]!='waiting' || state[:paused] ||
+      (@t4_marker && state[:roster_seq]!=@t4_marker[:seq]) ||
+      (!@t4_marker && state && state[:roster_seq])
       close_native_command if @native_command
       return
     end
@@ -666,13 +760,26 @@ class Scene_CoopGuestPreview < Scene_Base
     end
   end
   def update
-    # Process death before Window_Selectable can run another input callback.
-    update_spectator_notice(BS2CoopNativePreview.snapshot) if @swapped
+    # Process death and retire stale transform menus before callbacks.
+    if @swapped
+      before=BS2CoopNativePreview.snapshot
+      update_spectator_notice(before)
+      if @t4_marker && (!before || !before[:transform] || before[:transform][:seq]!=@t4_marker[:seq])
+        @native_deferred=nil
+        close_native_command if @native_command || @native_input_request
+      end
+    end
     super
     # Window_Selectable may still update its help after invoking a handler.
     # Never dispose a window during its own callback.
     apply_native_deferred
     snap=BS2CoopNativePreview.snapshot
+    # A new same-troop fight is not the previous mirror's identity epoch.
+    if snap && @t4_marker && snap[:transform] &&
+        @t4_marker[:battle_seq]!=snap[:transform][:battle_seq]
+      SceneManager.return
+      return
+    end
     unless snap && @swapped && snap[:troop]==@snapshot[:troop]
       @missing_since ||= Time.now
       if !@swapped || BS2CoopNativePreview.explicit_battle_end? || Time.now-@missing_since>3

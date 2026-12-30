@@ -91,6 +91,97 @@ module BS2CoopHostAttack
   rescue StandardError => e
     log('STATS_ERROR',e.class,e.message)
   end
+  def self.reviewed_t4_database?
+    db=$data_troops[4]
+    return false unless db && $data_enemies[5] && $data_enemies[7] &&
+      db.members.map{|m|[m.enemy_id,m.hidden]}==[[5,false]] && db.pages.length==2
+    p0,p1=db.pages;c0=p0.condition;c1=p1.condition
+    return false unless p0.span==1 && c0.turn_ending && !c0.turn_valid &&
+      !c0.enemy_valid && !c0.actor_valid && !c0.switch_valid
+    return false unless p1.span==0 && c1.turn_valid && c1.turn_a==0 && c1.turn_b==0 &&
+      !c1.turn_ending && !c1.enemy_valid && !c1.actor_valid && !c1.switch_valid
+    exact=[[111,0,[5,0,1,44]],[336,1,[0,7]],[0,1,[]],[411,0,[]],
+           [336,1,[0,5]],[0,1,[]],[412,0,[]],[0,0,[]]]
+    return false unless p0.list.map{|cmd|[cmd.code,cmd.indent,cmd.parameters]}==exact
+    # Match the entire numeric turn-zero contract, treating only native
+    # opaque dialogue/face content as local strings. No text is replicated.
+    p1_numeric=p1.list.map do |cmd|
+      args=cmd.parameters.dup
+      if [101,401].include?(cmd.code)
+        return false unless args[0].is_a?(String)
+        args[0]=:opaque
+      end
+      [cmd.code,cmd.indent,args]
+    end
+    return false unless p1_numeric==
+      [[111,0,[0,6,0]],[101,1,[:opaque,0,1,2]],[401,1,[:opaque]],
+       [117,1,[50]],[337,1,[0,218]],[230,1,[15]],[331,1,[0,1,1,13,true]],
+       [121,1,[6,6,1]],[0,1,[]],[411,0,[]],[0,1,[]],[412,0,[]],[0,0,[]]]
+    enemy_contract=[5,7].all? do |id|
+      e=$data_enemies[id]
+      e.id==id && e.params==[800,50,75,20,6,15,40,8] && e.exp==0 && e.gold==338 &&
+        e.battler_hue==0 && e.actions.map{|a|[a.skill_id,a.rating,a.condition_type,a.condition_param1,a.condition_param2]}==[[57,5,0,0,0]] &&
+        e.drop_items.map{|d|[d.kind,d.data_id,d.denominator]}==[[1,13,5],[1,3,1],[0,1,1]]
+    end
+    return false unless enemy_contract
+    skill=$data_skills[57];state=$data_states[44];common=$data_common_events[44]
+    skill && state && common && $data_enemies[5].battler_name!=$data_enemies[7].battler_name &&
+      [skill.id,skill.scope,skill.hit_type,skill.success_rate,skill.mp_cost,skill.tp_cost,skill.repeats]==[57,1,1,100,0,0,1] &&
+      skill.effects.map{|e|[e.code,e.data_id]}==[[21,0],[44,44]] &&
+      common.list.map{|cmd|[cmd.code,cmd.indent,cmd.parameters]}==[[333,0,[-1,0,44]],[0,0,[]]] &&
+      [state.restriction,state.auto_removal_timing,state.min_turns,state.max_turns,state.remove_at_battle_end,state.remove_by_damage,state.remove_by_walking]==[4,1,2,3,true,false,false]
+  rescue StandardError
+    false
+  end
+  def self.reviewed_t4_event(troop,origin)
+    return nil unless troop==4 && origin && $game_map && origin[0]==$game_map.map_id &&
+      reviewed_t4_database? && $game_troop.members.map{|b|[b.enemy_id,b.index]}==[[5,0]]
+    interpreter=$game_map.interpreter;id=interpreter && interpreter.instance_variable_get(:@event_id)
+    return nil unless interpreter && interpreter.running? && [[51,16],[53,19]].include?([origin[0],id])
+    return nil unless defined?(BS2CoopSolo) && BS2CoopSolo.original_event?(origin[0],id,4)
+    id
+  rescue StandardError=>e
+    log('T4_CONTEXT_ERROR',e.class,e.message);nil
+  end
+  # The host reports only actual command336 of its native troop interpreter.
+  # Native command execution is never replaced, replayed or forced by this hook.
+  def self.capture_t4_transform(interpreter)
+    return nil unless @active && !@disabled && @t4_event && $game_party.in_battle &&
+      $game_troop && $game_troop.troop.id==4 &&
+      $game_troop.instance_variable_get(:@interpreter).equal?(interpreter)
+    # Only the actual verified turn-ending page may report this transform.
+    # A different interpreter/list with identical parameters is not proof.
+    return nil unless reviewed_t4_database?
+    list=interpreter.instance_variable_get(:@list);index=interpreter.instance_variable_get(:@index)
+    native_list=$data_troops[4].pages[0].list
+    return nil unless list.equal?(native_list) && [1,4].include?(index) && list[index].code==336
+    params=interpreter.instance_variable_get(:@params)
+    return nil unless params==list[index].parameters && [[0,5],[0,7]].include?(params) && $game_troop.members.length==1
+    enemy=$game_troop.members[0]
+    return nil unless enemy && enemy.index==0 && [5,7].include?(enemy.enemy_id) &&
+      enemy.enemy_id==@t4_enemy_id && enemy.enemy_id!=params[1] &&
+      params[1]==(enemy.state?(44) ? 7 : 5)
+    [enemy,enemy.enemy_id,params[1]]
+  rescue StandardError=>e
+    log('T4_CAPTURE_ERROR',e.class,e.message);nil
+  end
+  def self.observe_t4_transform(proof)
+    return unless proof && @active && !@disabled && @t4_event
+    enemy,before,target=proof
+    return unless $game_troop.members.length==1 && $game_troop.members[0].equal?(enemy) &&
+      enemy.index==0 && enemy.enemy_id==target && before==@t4_enemy_id && target!=before
+    @t4_enemy_id=target
+    @t4_transform_count=(@t4_transform_count||0)+1
+    observe(:transform,['transform',0,before,target])
+    # The next native tick's target signature changes even if the enemy
+    # cycles back before rendering. Let tick perform its normal cancel +
+    # capture flow; directly clearing the candidate could strand the menu.
+    # Server sequence fence rejects old choices in the meantime.
+    observe_stats
+    log('T4_NATIVE_TRANSFORM',before,target,@t4_transform_count)
+  rescue StandardError=>e
+    log('T4_TRANSFORM_ERROR',e.class,e.message)
+  end
   def self.begin_battle
     return if @disabled || @active || !host_online?
     obs=current_observation
@@ -105,8 +196,12 @@ module BS2CoopHostAttack
     @current_request=nil
     @opened_at=nil
     origin=defined?(BS2CoopGuestSlot) ? BS2CoopGuestSlot.origin : nil
+    @t4_event=reviewed_t4_event(troop,origin)
+    @t4_enemy_id=@t4_event ? 5 : nil;@t4_transform_count=0
     if origin
-      observe(:start,['start',troop]+origin+[BS2CoopGuestSlot.participant_id,BS2CoopGuestSlot.host_left? ? 1 : 0])
+      fields=['start',troop]+origin+[BS2CoopGuestSlot.participant_id,BS2CoopGuestSlot.host_left? ? 1 : 0]
+      fields << @t4_event if @t4_event
+      observe(:start,fields)
     else
       observe(:start,['start',troop])
     end
@@ -189,7 +284,8 @@ module BS2CoopHostAttack
     actor && actor.alive? && actor.hp>0
   end
   def self.target_signature
-    [$game_party.battle_members.map{|a|[a.id,a.index,a.alive?]},$game_troop.members.map{|e|[e.index,e.alive?]}]
+    [$game_party.battle_members.map{|a|[a.id,a.index,a.alive?]},
+     $game_troop.members.map{|e|[e.index,e.enemy_id,e.alive?]},@t4_transform_count]
   end
   def self.capture(scene)
     return unless @active && !@disabled && @candidate.nil?
@@ -433,6 +529,21 @@ module BS2CoopHostAttack
   rescue StandardError => e
     log('HOST_ATTACK_ERROR',e.class,e.message)
     @disabled=true;@queue.clear;@candidate=nil
+  end
+end
+
+if defined?(Game_Interpreter) && (Game_Interpreter.method_defined?(:command_336) ||
+    Game_Interpreter.private_method_defined?(:command_336))
+  class Game_Interpreter
+    bs2_t4_private=private_method_defined?(:command_336)
+    alias_method :bs2_t4_orig_command_336,:command_336
+    def command_336(*args,&block)
+      proof=BS2CoopHostAttack.capture_t4_transform(self)
+      result=bs2_t4_orig_command_336(*args,&block)
+      BS2CoopHostAttack.observe_t4_transform(proof)
+      result
+    end
+    private :command_336 if bs2_t4_private
   end
 end
 

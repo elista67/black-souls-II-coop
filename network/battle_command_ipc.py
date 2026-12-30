@@ -44,6 +44,10 @@ def parse_battle_command(kind,args):
                 return {'seq':number(args[0]),'event':'start','troop':number(args[2]),'location':[number(v) for v in args[3:6]],'guest_actor':number(args[6])}
             if len(args)==8 and args[1]=='start' and args[7] in ('0','1'):
                 return {'seq':number(args[0]),'event':'start','troop':number(args[2]),'location':[number(v) for v in args[3:6]],'guest_actor':number(args[6]),'host_left':args[7]=='1'}
+            if len(args)==9 and args[1]=='start' and args[7] in ('0','1'):
+                return {'seq':number(args[0]),'event':'start','troop':number(args[2]),'location':[number(v) for v in args[3:6]],'guest_actor':number(args[6]),'host_left':args[7]=='1','transform_event':number(args[8])}
+            if len(args)==5 and args[1]=='transform':
+                return {'seq':number(args[0]),'event':'transform','index':number(args[2]),'from_enemy':number(args[3]),'to_enemy':number(args[4])}
             if len(args)==2 and args[1] in ('host_leave','host_join'):return {'seq':number(args[0]),'event':args[1]}
             if len(args)==3 and args[1] in ('join','leave','escape_failed','defeat_proof'):
                 return {'seq':number(args[0]),'event':args[1],'guest_actor':number(args[2])}

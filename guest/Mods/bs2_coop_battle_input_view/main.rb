@@ -23,6 +23,13 @@ module BS2CoopInputView
     return nil unless ['waiting','selected'].include?(h[5]) && ['0','1'].include?(h[6])
     id=h[3].to_i;actor=h[4].to_i
     return nil unless id>0 && actor>0
+    roster_seq=nil;markers=lines.select{|line|line.start_with?("T\t")}
+    unless markers.empty?
+      return nil unless markers.length==1
+      mark=markers[0].split("\t")
+      return nil unless mark.length==2 && mark[1]=~/\A[0-9]{1,16}\z/ && mark[1].to_i>0
+      roster_seq=mark[1].to_i
+    end
     choices=[];counts={}
     lines.each do |line|
       fields=line.split("\t")
@@ -36,7 +43,7 @@ module BS2CoopInputView
       targets.each{|t| choices << [fields[1],fields[2].to_i,t.to_i] }
     end
     return nil if choices.empty? || choices.length>512
-    {:id=>id,:actor=>actor,:phase=>h[5],:paused=>h[6]=='1',:choices=>choices,:item_counts=>counts}
+    {:id=>id,:actor=>actor,:phase=>h[5],:paused=>h[6]=='1',:choices=>choices,:item_counts=>counts,:roster_seq=>roster_seq}
   rescue IOError,SystemCallError,ArgumentError
     nil
   end
@@ -55,7 +62,7 @@ module BS2CoopInputView
   end
   def self.send_choice(state,choice)
     return false if @pending || state[:paused] || state[:phase]!='waiting'
-    return false if defined?(BS2CoopNativePreview) && !BS2CoopNativePreview.guest_input_alive?(state[:actor])
+    return false if defined?(BS2CoopNativePreview) && !BS2CoopNativePreview.guest_input_alive?(state[:actor],state[:roster_seq])
     @counter+=1
     req='G'+Time.now.to_i.to_s+rand(1000000).to_s+@counter.to_s
     row=[req,'battle_input_choose',state[:id],choice[0],choice[1],choice[2]].join("\t")+"\n"

@@ -15,12 +15,15 @@ class BattleInputQueue:
     def valid_living_actor(observed,p):
         # A request opened before an intervening death is stale even if
         # the same actor has since been resurrected. Preserve host cancel ACK.
-        return not observed.actor_dead(p['actor']) and observed.actor_death_seq.get(p['actor'],0)<=p['opened_seq']
+        return (not observed.actor_dead(p['actor']) and observed.actor_death_seq.get(p['actor'],0)<=p['opened_seq'] and
+                getattr(observed,'enemy_roster_seq',0)<=p['opened_seq'] and
+                getattr(observed,'transform_stats_ready',lambda:True)())
 
     def open(self,slot,msg,observed,online):
         if slot!=1:raise CommandError('only host may open input')
         if self.pending is not None:raise CommandError('input already pending')
         if observed.state!='active' or online!={1,2}:raise CommandError('battle inactive or peer offline')
+        if not getattr(observed,'transform_stats_ready',lambda:True)():raise CommandError('await native transformed roster stats')
         rid=msg.get('input_id')
         if not integer(rid,1,2**53-1) or rid!=self.last_id+1:
             raise CommandError('stale input request')
@@ -47,6 +50,8 @@ class BattleInputQueue:
             clean.append([kind,item,sorted(targets)]+([quantity] if len(option)==4 else []))
         self.last_id=rid
         self.pending={'id':rid,'actor':actor,'options':clean,'choice':None,'opened_seq':observed.seq}
+        roster_seq=getattr(observed,'enemy_roster_seq',0)
+        if roster_seq:self.pending['roster_seq']=roster_seq
         return True
 
     def choose(self,slot,msg,observed,online):
@@ -55,7 +60,7 @@ class BattleInputQueue:
         p=self.pending
         if not p or not integer(msg.get('input_id'),1,2**53-1) or msg['input_id']!=p['id']:
             raise CommandError('stale input request')
-        if not self.valid_living_actor(observed,p):raise CommandError('dead actor or pre-death input request')
+        if not self.valid_living_actor(observed,p):raise CommandError('dead actor or pre-death/transform input request')
         if p['choice'] is not None:raise CommandError('action already selected')
         kind,item,target=msg.get('kind'),msg.get('item'),msg.get('target')
         if kind not in ('skill','item','escape') or not integer(item,0 if kind=='escape' else 1,0 if kind=='escape' else 999999) or not integer(target,-1,63):
@@ -95,11 +100,13 @@ class BattleInputQueue:
     def snapshot(self,online):
         if self.pending is None:return None
         p=self.pending
-        return {'id':p['id'],'actor':p['actor'],
-                'options':[[r[0],r[1],list(r[2])]+r[3:] for r in p['options'][:PREVIEW_OPTIONS]],
-                'option_count':len(p['options']),
-                'choice':list(p['choice']) if p['choice'] is not None else None,
-                'paused':online!={1,2}}
+        snapshot={'id':p['id'],'actor':p['actor'],
+                  'options':[[r[0],r[1],list(r[2])]+r[3:] for r in p['options'][:PREVIEW_OPTIONS]],
+                  'option_count':len(p['options']),
+                  'choice':list(p['choice']) if p['choice'] is not None else None,
+                  'paused':online!={1,2}}
+        if 'roster_seq' in p:snapshot['roster_seq']=p['roster_seq']
+        return snapshot
 
 def encode_input(snapshot,status,player_id):
     if status not in ('connecting','online','offline') or not integer(player_id,0,2):
@@ -110,6 +117,9 @@ def encode_input(snapshot,status,player_id):
     if not integer(p.get('id'),1,2**53-1) or not integer(p.get('actor'),1,999999) or type(p.get('paused')) is not bool:
         raise ValueError('bad input snapshot')
     rows=[f"BS2INPUT1\t{status}\t{player_id}\t{p['id']}\t{p['actor']}\t{'selected' if p['choice'] is not None else 'waiting'}\t{int(p['paused'])}"]
+    if 'roster_seq' in p:
+        if not integer(p['roster_seq'],1,2**53-1):raise ValueError('bad input roster sequence')
+        rows.append(f"T\t{p['roster_seq']}")
     for row in p['options']:
         k,i,t=row[:3]
         line=f'O\t{k}\t{i}\t'+','.join(map(str,t))

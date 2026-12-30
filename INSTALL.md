@@ -6,7 +6,7 @@
 
 ### 1. Подготовь игру
 
-- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.47-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
+- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.48-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
 - Сделай отдельную копию своей игры, чтобы оригинал и сохранения остались нетронутыми.
 - Установи [загрузчик модов Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 в эту копию игры.
 - Если на компьютере нет Python, установи его. Для тестов использовался Python 3.14.
@@ -94,6 +94,8 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 ### Участие в бою
 
+**v0.48:** в двух проверенных боях хоста с превращением противника (карта 51, событие 16; карта 53, событие 19; отряд 4) гостю не нужно перезапускать бой. Останься рядом или подойди к отметке BATTLE на расстояние до пяти клеток уже после превращения. Спрайт и новое меню действий обновятся автоматически. Для обоих игроков установи одинаковую v0.48; экспериментальный режим боя гостя для этих двух проверок не нужен. Остальные трансформирующиеся боссы пока не подтверждены.
+
 Если бой начинает хост и гость стоит на расстоянии до 5 клеток, гость автоматически вступает в бой. Если дальше — остаётся на карте. Подойди к метке `BATTLE`, чтобы присоединиться к уже начатому сражению. Для побега используй обычную команду Escape на своём ходу. После побега можно вернуться, сначала отойдя за пределы радиуса: после этого подойди обратно. Если другой игрок всё ещё выбирает действие, вступление дождётся безопасной границы хода. На разных картах можно одновременно сражаться отдельно: гость поддерживает 32 проверенных боевых события. После боя гостя дождись завершения боя хоста, чтобы зафиксировать результат. Побег не выдаёт награду; при поражении гостя выполняется оригинальный сценарий гибели и возрождения (при несовместимом сценарии — безопасный возврат с 1 HP). На одной карте игроки могут начать отдельные бои с разными врагами в любом порядке, если находятся дальше 5 клеток друг от друга. Метка `GUEST BATTLE` показывает отдельный бой гостя. В обычном режиме хост в самостоятельный бой гостя не вступает. В совместном бою погибший игрок наблюдает без команд, пока другой сражается. Raise восстанавливает участие; если напарник побеждает без воскрешения, погибший возрождается у своего костра и теряет души. При сбое синхронизации гостя мод удерживает восстановление до подтверждения. При общей гибели в проверенных боевых событиях каждый игрок проходит собственное возрождение. Окно можно свернуть: в тестах бой и синхронизация продолжались.
 
 **Экспериментальный режим (у обоих включён):** в восьми проверенных встречах: карта 51 (события 13/14, отряд 1) и карта 37 (событие 8, отряды 65/66/67/68/69/70) гость начинает бой, а хост подходит на расстояние до пяти клеток от маркера боя. Вступление ждёт безопасной границы хода. Пока поддерживаются атака/защита, навыки №9/14/15/25/28/30/33/34 и предмет №1, а не все команды игры; раздельный побег экспериментален. Победа в таком бою и раздельный побег подтверждены в реальных клиентах. Вне этих восьми проверенных встреч хост не может вступить в отдельный бой гостя. Отряд 70 (три противника) проверен с навыком №9 и наградой по 900 душ каждому игроку. Автоматическое продолжение незавершённого боя после обрыва связи не подтверждено.
@@ -124,7 +126,7 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 ### 1. Prepare the game
 
-- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.47-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
+- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.48-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
 - Make a separate copy of your own game to protect the original and your saves.
 - Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 in that game copy.
 - If you do not have Python installed, install it. Python 3.14 was used for testing.
@@ -211,6 +213,8 @@ Enter the same session password on both PCs (at least 12 characters). Click OK i
 </details>
 
 ### Joining and escaping battles
+
+**v0.48:** in two reviewed transforming-enemy encounters started by the host (map 51, event 16; map 53, event 19; troop 4), the guest does not need to restart the fight. Stay nearby or approach the BATTLE marker within five tiles after the transformation. The sprite and fresh action menu update automatically. Install the same v0.48 on both players; the experimental guest-started mode is not needed for these two verified encounters. Other transforming bosses remain unverified.
 
 If the host starts a fight and the guest is within 5 tiles, the guest joins automatically. If farther away, they remain on the map. Approach the `BATTLE` marker to join an ongoing fight. Use Escape on your own turn to flee. To rejoin after fleeing, first leave the battle radius and then return. If the other player is choosing an action, joining waits for a safe point. On different maps the players can fight separately (32 reviewed guest battle events). The guest result is finalized when the host finishes its fight. Escape awards no loot; the guest defeat runs the original death and respawn sequence (safe 1 HP fallback if the sequence is incompatible). On the same map separated players can start different fights in either order (more than five tiles apart). The `GUEST BATTLE` marker identifies the independent guest fight. In normal mode the host cannot join a guest-owned fight. In a shared fight, a dead player spectates without commands while the other continues. Raise restores participation; if the partner wins without revival, the dead player respawns at their bonfire and loses souls. A guest sync failure holds recovery until confirmed. When both players are defeated in a reviewed encounter, each runs their own native respawn sequence. Both clients were tested continuing combat and sync while minimized.
 
