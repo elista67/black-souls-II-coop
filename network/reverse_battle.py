@@ -16,7 +16,7 @@ from protocol import integer,MAX_FRAME
 # This narrow multi-enemy scope was inspected against the local native game data.
 # Multiple members may share an enemy database ID; index is the identity.
 REVERSE_MULTI_ENEMY_TROOPS={(37,8,65):(40,),(37,8,66):(40,40),(37,8,67):(40,40,40),
-                            (37,8,68):(41,),(37,8,69):(41,41),(37,8,70):(41,41,41)}
+                            (37,8,68):(41,),(37,8,69):(41,41),(37,8,70):(41,41,41),(53,15,8):(8,)}
 REVERSE_EVENTS=frozenset(((51,13,1),(51,14,1))) | frozenset(REVERSE_MULTI_ENEMY_TROOPS)
 OFFER_TTL=15.0
 OWNER_TRANSITION_TTL=15.0
@@ -81,6 +81,10 @@ class ReverseBattle:
                 roster=[(row[0],row[1]) for row in stats['enemies']]
                 if roster!=[(ident,index) for index,ident in enumerate(expected)]:
                     raise CommandError('reverse multi-enemy roster must match reviewed troop')
+            if (self.origin[0],self.event_id,self.troop)==(53,15,8):
+                row=stats['enemies'][0]
+                if row[3]!=600 or row[5]!=50 or self.observed.stats is None and row[2:6]!=[600,600,50,50]:
+                    raise CommandError('reverse T8 requires exact ordinary native stats')
         return stats
     def _drop_offer(self,outcome):
         if self.offer:
@@ -219,6 +223,8 @@ class ReverseBattle:
             expected=REVERSE_MULTI_ENEMY_TROOPS.get((self.origin[0],self.event_id,self.troop))
             if expected is not None and (not integer(msg.get('subject'),1,999999) or msg['subject'] not in expected):
                 raise CommandError('reverse action enemy not in reviewed native troop')
+            if (self.origin[0],self.event_id,self.troop)==(53,15,8) and (self.observed.stats is None or not integer(msg.get('item'),1,999999) or msg['item'] not in (7,60)):
+                raise CommandError('reverse T8 action not in reviewed native AI')
         if event=='action' and msg.get('side')=='actor':
             allowed={self.owner_actor} if self.phase!='owner_departed' else {self._host_actor()}
             if self.phase=='joined':allowed.add(self._host_actor())

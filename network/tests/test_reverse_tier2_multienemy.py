@@ -98,7 +98,7 @@ class ReverseTier2MultiEnemyTests(unittest.TestCase):
                 self.assertTrue(f.cmd(f.b,'reverse_escape_report',**report))
                 self.assertEqual(f.s.reverse.observed.stats['enemies'],multi.enemy_rows(troop))
     def test_still_denies_scripted_transform_switch_and_untested_high_hp(self):
-        for map_id,event,troop in ((51,15,3),(51,16,4),(53,19,4),(53,15,8),(47,7,129),(29,24,177)):
+        for map_id,event,troop in ((51,15,3),(51,16,4),(53,19,4),(53,16,8),(47,7,129),(29,24,177)):
             self.assertNotIn((map_id,event,troop),REVERSE_EVENTS)
             f=base.ReverseBattleTests();f.setUp()
             f.s.command(f.b,dict(type='solo_cancel',lease_id=1))

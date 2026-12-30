@@ -4,7 +4,7 @@
 
 **The mod is free.** Voluntary support and development updates: [Boosty elista](https://boosty.to/elista).
 
-**v0.49-alpha** · [Русский](#русский) · [English](#english)
+**v0.50-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
 
@@ -25,7 +25,7 @@ Black Souls II Co-op — неофициальный мод, который по�
 - Вместе видеть диалоги и варианты ответов. Решение принимает хост; быстрые последовательные выборы синхронизируются по порядку.
 - Сохранять общий прогресс отдельно от обычных сохранений. **Новое в v0.41:** хост может выбрать проверенный кооп-сейв из списка с датой, картой и координатами; ручной ввод имени остался.
 - Проверять подключение в запускаторе: локальные файлы и по желанию один указанный частный адрес хоста. Ответ TCP-порта ещё не означает, что вход в игру успешен.
-- **Экспериментальный бой гостя:** хост может вступить в уже начатый гостем бой в восьми проверенных встречах на картах 51 и 37. Включается у обоих игроков; по умолчанию выключен.
+- **Экспериментальный бой гостя:** хост может вступить в уже начатый гостем бой в девяти проверенных встречах на картах 51, 37 и 53. Включается у обоих игроков; по умолчанию выключен.
 - Панель и сигналы карты: панель напарника показывает HP, MP, название локации, расстояние и состояние связи. Ctrl+F6 — «Сюда», Shift+F6 — «Опасность», Ctrl+Shift+F6 — «Жди». Обычная F6 работает как раньше.
 - Хост может включить экспериментальное автосохранение отдельного кооп-сейва. По умолчанию оно отключено, обычные сейвы не заменяются.
 - Улучшены переходы между локациями: старый спрайт и метки напарника исчезают, F8 использует актуальную позицию, панель ждёт свежие данные.
@@ -39,22 +39,23 @@ Black Souls II Co-op — неофициальный мод, который по�
 - Восемь проверенных событий диалогов на карте 53 показывают гостю выбранную хостом ветку текста; личные флаги игроков не меняются.
 - Четыре этапа ещё одного сюжетного события и общая одноразовая награда: любой игрок может выполнить действие, оба получают предметы, личные инвентари раздельные. Проверены переполнение и откат.
 - Добавлена ещё одна вступительная сцена NPC на карте 37; её временные эффекты остаются локальными у хоста.
-- В v0.47 добавлен отряд 70 на карте 37 (событие 8): три противника. Хост и гость применили навык №9 по всем живым целям; победа дала каждому по 900 душ. Совместное вступление хоста в бой гостя теперь проверено для восьми конкретных встреч.
+- В v0.47 добавлен отряд 70 на карте 37 (событие 8): три противника. Хост и гость применили навык №9 по всем живым целям; победа дала каждому по 900 душ. На тот момент совместное вступление хоста в бой гостя было проверено для восьми конкретных встреч.
 - На карте 51 (событие 95) оба игрока видят исходное меню из шести вариантов. Хост выбирает одну награду, которую получают оба ровно один раз. При потере связи до подтверждения выдача блокируется.
 - Если гость отключился после синхронизации, хост может продолжить игру и нажать F5 в безопасном состоянии при выключенном автосохранении. Игра гостя должна быть подключена повторно к тому же работающему сеансу; незавершённый бой не восстанавливается автоматически.
 - Проверены F5 после сюжетной награды, восстановление мира, позиции хоста и раздельных сумок/состояний персонажей с заново запущенным гостем, без повторной выдачи. Старое проверенное кооп-сохранение из 89 ключей также загружается; позиция гостя не сохраняется.
 
+- В v0.50 добавлен совместный бой гостя на карте 53 (событие 15, отряд 8): один противник с 600 HP. Проверены его оригинальные действия, вход хоста с пяти клеток, навык №9 у обоих и отдельная награда по 250 душ каждому. Остальные встречи отряда 8 не расширены.
 - В v0.49 добавлена совместная активация костра на карте 29 (событие 15). Хост может открыть его сам; гость взаимодействует с ним рядом с хостом. После открытия каждый пользуется оригинальным меню отдыха отдельно. В двух игровых клиентах на одном ПК проверены общая активация без изменения личного состояния и отдельный отдых обоих игроков: восстановление, расходники и точка возрождения партнёра не затрагиваются. Это один проверенный костёр, не все костры игры.
 - Проверены новое F5-сохранение из 91 ключа, восстановление мира, позиции хоста и состояния гостя с новым клиентом, а также загрузка прежнего 90-ключевого кооп-сохранения без повторной выдачи предметов. Прежняя позиция и локальная точка возрождения гостя при перезапуске не гарантируются.
 
 ### Скачать
 
-- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.49-alpha.zip)
+- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.50-alpha.zip)
 - [Загрузчик модов 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### Как начать играть?
 
-1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.49-alpha.zip) и распакуй его.
+1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.50-alpha.zip) и распакуй его.
 2. У каждого игрока должна быть своя копия игры. Сделай резервную копию и установи [загрузчик модов 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Запусти `Start-Coop.cmd`, выбери роль (хост или гость), укажи папку игры и установи мод.
 4. В том же запускаторе выбери «Запустить». Хост начинает игру, гость подключается по локальной сети или защищённой VPN. Для экспериментального боя гостя оба игрока включают соответствующий пункт в запускаторе. Хост при запуске выбирает новый сеанс или нужный кооп-сейв.
@@ -64,7 +65,7 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Насколько мод готов?
 
-Проверено на двух клиентах игры на одном ПК. Ещё предстоит проверить игру с двух физических ПК, остальные квесты и полное прохождение. В экспериментальном бою гостя подтверждены восемь конкретных встреч, а не все противники игры: атака/защита, навыки №9/14/15/25/28/30/33/34 и предмет №1. В v0.42 на карте 37 проверены выбор живой цели и победа. Отряд 70 карты 37 проверен в совместном бою; авто-восстановление незавершённого боя после обрыва связи не подтверждено. Автосохранение проверено в спокойной сцене, а обычная F5 работает при выключенном автосохранении. При загрузке сохранения восстанавливаются состояние мира, позиция хоста и раздельные сумки; прежняя позиция гостя не сохраняется. Оригинальный выбор двух разных классов, их стартовые награды и раздельное перемещение после вступления проверены онлайн на двух клиентах одного ПК. Также проверены загрузка созданного отдельно тестового обычного сохранения с выбранным классом и повторное подключение к тому же сеансу без повторной выдачи наград или изменения файла сохранения. Это не проверка всех старых сохранений. Используй тестовые сейвы, не открывай порт в Интернет.
+Проверено на двух клиентах игры на одном ПК. Ещё предстоит проверить игру с двух физических ПК, остальные квесты и полное прохождение. В экспериментальном бою гостя подтверждены девять конкретных встреч, а не все противники игры: атака/защита, навыки №9/14/15/25/28/30/33/34 и предмет №1. В v0.42 на карте 37 проверены выбор живой цели и победа. Отряд 70 карты 37 проверен в совместном бою; авто-восстановление незавершённого боя после обрыва связи не подтверждено. Автосохранение проверено в спокойной сцене, а обычная F5 работает при выключенном автосохранении. При загрузке сохранения восстанавливаются состояние мира, позиция хоста и раздельные сумки; прежняя позиция гостя не сохраняется. Оригинальный выбор двух разных классов, их стартовые награды и раздельное перемещение после вступления проверены онлайн на двух клиентах одного ПК. Также проверены загрузка созданного отдельно тестового обычного сохранения с выбранным классом и повторное подключение к тому же сеансу без повторной выдачи наград или изменения файла сохранения. Это не проверка всех старых сохранений. Используй тестовые сейвы, не открывай порт в Интернет.
 
 [Что нового в версиях](CHANGELOG.md#русский) · [Технические детали](TECHNICAL.md#русский)
 
@@ -89,7 +90,7 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 - See the same dialogue and choices. The host confirms decisions; rapid consecutive choices are synchronized in order.
 - Save shared co-op progress separately from ordinary saves. **New in v0.41:** the host can select a verified checkpoint by date, map and coordinates; manual checkpoint ID entry remains available.
 - Check connection problems from the launcher: local files and, optionally, one selected private host address. An open TCP port does not prove a successful game login.
-- **Experimental guest-started battle:** the host can join eight reviewed encounters on maps 51 and 37 after the guest starts fighting. Both players must opt in; off by default.
+- **Experimental guest-started battle:** the host can join nine reviewed encounters on maps 51, 37 and 53 after the guest starts fighting. Both players must opt in; off by default.
 - Partner panel and map signals: a partner panel shows HP, MP, location name, distance and connection status. Ctrl+F6 signals Here, Shift+F6 Danger, Ctrl+Shift+F6 Wait. Plain F6 works as before.
 - The host can enable experimental autosave for separate co-op checkpoints. Off by default; ordinary saves are not overwritten.
 - Improved map transitions: old partner sprites/signals disappear, F8 uses the current position and the panel waits for fresh data.
@@ -104,22 +105,23 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 - Four stages of another story event and a shared one-time reward: either player can interact, both receive the items, and inventories remain separate. Capacity and rollback verified.
 - Added another original NPC introductory dialogue on map 37; the host's temporary presentation effects remain local.
 
-- v0.47 adds troop 70 on map 37 (event 8): three enemies. Both players used skill #9 against all living targets; victory granted 900 souls to each. Guest-started shared battles now cover eight exact encounters.
+- v0.47 adds troop 70 on map 37 (event 8): three enemies. Both players used skill #9 against all living targets; victory granted 900 souls to each. Guest-started shared battles covered eight exact encounters at that release.
 - Map 51 (event 95): both players see the original six-option menu. The host chooses one reward, granted exactly once to both. Disconnecting before confirmation blocks the grant.
 - After a synchronized guest disconnects, the host can continue playing and press F5 in a safe state with autosave off. Rejoin is verified against the same still-running session; unfinished battles are not automatically recovered.
 - Verified F5 after the story reward, restoring world, host position and each player's bag/character state with a freshly launched guest, without regranting the reward. A reviewed legacy 89-key co-op checkpoint also loads; guest position is not persisted.
 
+- v0.50 adds a guest-started shared battle on map 53 (event 15, troop 8): one enemy with 600 HP. Verified original enemy actions, host joining within five tiles, skill #9 for both players and separate rewards of 250 souls each. Other troop 8 encounters remain outside this experimental mode.
 - v0.49 adds shared activation of the bonfire on map 29 (event 15). The host can activate it directly; a nearby guest can request activation through the host. Once unlocked, each player uses the original rest menu separately. Two real game clients on one PC verified shared activation without personal state changes, and independent rest without affecting the partner’s recovery, consumables or respawn state. This covers one reviewed bonfire, not every bonfire.
 - Verified a new 91-key F5 checkpoint, restoring world, host position and authoritative guest state with a freshly launched guest, plus loading a prior 90-key co-op checkpoint without retroactive item grants. The guest’s old position and local respawn persistence across restart are not guaranteed.
 
 ### Downloads
 
-- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.49-alpha.zip)
+- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.50-alpha.zip)
 - [Mod loader 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### How to start
 
-1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.49-alpha.zip) and extract it.
+1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.50-alpha.zip) and extract it.
 2. Each player needs their own copy of the game. Back it up and install the [mod loader 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Double-click `Start-Coop.cmd`, select host or guest, choose your game folder and install.
 4. Choose Start in the same launcher. The host starts the game, then the guest joins via a local network or secure private VPN. To try guest-started battles, both players enable the corresponding experimental option. The host chooses a new session or an existing checkpoint.
@@ -129,6 +131,6 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### How ready is it?
 
-Two real game clients were tested on one PC. Physical two-PC play, remaining quests and a full campaign still need testing. Guest-started battle mode covers eight exact encounters, not every enemy: attack/guard, selected skills #9/14/15/25/28/30/33/34 and item #1. The two map 37 battles added in v0.42 verified living target selection and native victory. Map 37 troop 70 was verified in a guest-started shared battle. Automatic recovery of an unfinished experimental battle after connection loss is not verified. Native idle autosave and default-off manual F5 have been verified. Resume restores world state, host position and separate bags; the guest’s old position is not persisted. Independent original selection of two different classes, their starting rewards and separate movement after the introduction were verified online on two clients on one PC. A separately created disposable native ordinary save with the selected class was also loaded and rejoined to the same session without duplicate rewards or changing the save file. This does not verify every older save. Use disposable saves and do not expose the port to the Internet.
+Two real game clients were tested on one PC. Physical two-PC play, remaining quests and a full campaign still need testing. Guest-started battle mode covers nine exact encounters, not every enemy: attack/guard, selected skills #9/14/15/25/28/30/33/34 and item #1. The two map 37 battles added in v0.42 verified living target selection and native victory. Map 37 troop 70 was verified in a guest-started shared battle. Automatic recovery of an unfinished experimental battle after connection loss is not verified. Native idle autosave and default-off manual F5 have been verified. Resume restores world state, host position and separate bags; the guest’s old position is not persisted. Independent original selection of two different classes, their starting rewards and separate movement after the introduction were verified online on two clients on one PC. A separately created disposable native ordinary save with the selected class was also loaded and rejoined to the same session without duplicate rewards or changing the save file. This does not verify every older save. Use disposable saves and do not expose the port to the Internet.
 
 [Version history](CHANGELOG.md#english) · [Technical details](TECHNICAL.md#english)

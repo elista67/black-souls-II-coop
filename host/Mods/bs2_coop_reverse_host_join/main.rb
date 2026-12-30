@@ -59,6 +59,7 @@ module BS2CoopReverseHostJoin
     end
   end
   def self.multi_enemy_roster(map,event,troop)
+    return [8] if map==53 && event==15 && troop==8
     return nil unless map==37 && event==8
     {65=>[40],66=>[40,40],67=>[40,40,40],68=>[41],69=>[41,41],70=>[41,41,41]}[troop]
   end
@@ -96,6 +97,47 @@ module BS2CoopReverseHostJoin
   rescue StandardError
     false
   end
+  # Exact T8 ordinary native branch: one standard turn-zero page and
+  # alternating native AI. This checksum is only a local metadata drift guard;
+  # archive/install identity remains the existing cryptographic verification.
+  def self.t8_metadata_crc(value)
+    return nil unless value.is_a?(String)
+    crc=0xffffffff
+    value.each_byte do |b|
+      crc ^= b
+      8.times{crc=(crc>>1)^((crc&1)==1 ? 0xedb88320 : 0)}
+    end
+    crc ^ 0xffffffff
+  end
+  def self.reviewed_t8_troop?(db,troop)
+    return true unless troop==8
+    return false unless db && db.pages.length==1
+    page=db.pages[0];c=page.condition;list=page.list
+    return false unless page.span==0 && c && c.turn_valid && c.turn_a==0 && c.turn_b==0 &&
+      ![c.turn_ending,c.enemy_valid,c.actor_valid,c.switch_valid].any? &&
+      list.map{|cmd|cmd.code}==[111,101,401,117,337,230,331,121,0,411,0,412,0] &&
+      list.map{|cmd|cmd.indent}==[0,1,1,1,1,1,1,1,1,0,1,0,0] &&
+      list[0].parameters==[0,6,0] && list[1].parameters.length==4 && list[1].parameters[1,3]==[0,1,2] &&
+      list[2].parameters.length==1 && list[3].parameters==[50] && list[4].parameters==[0,218] &&
+      list[5].parameters==[15] && list[6].parameters==[0,1,1,13,true] && list[7].parameters==[6,6,1] &&
+      list[8,5].all?{|cmd|cmd.parameters.empty?}
+    enemy=$data_enemies[8];empty=$data_skills[7];hit=$data_skills[60]
+    return false unless enemy && enemy.params==[600,50,70,30,6,30,35,8] &&
+      enemy.gold==250 && enemy.exp==0 && enemy.note.bytesize==12 && t8_metadata_crc(enemy.note)==1188818121 &&
+      enemy.actions.map{|a|[a.skill_id,a.condition_type,a.condition_param1,a.condition_param2,a.rating]}==[[7,1,1,2,5],[60,1,2,2,5]] &&
+      enemy.features.map{|a|[a.code,a.data_id,a.value]}.sort==[[11,9,1.2],[13,1,0.0],[13,7,0.0],[13,8,0.0],[13,13,2.0],[22,0,0.95],[31,1,100]].sort &&
+      enemy.drop_items.map{|a|[a.kind,a.data_id,a.denominator]}==[[1,3,2],[1,9,5],[0,1,1]]
+    return false unless empty && hit && [empty.scope,empty.hit_type,empty.mp_cost,empty.tp_cost,empty.repeats,empty.stype_id,empty.occasion,empty.speed,empty.success_rate]==[0,0,0,0,1,0,1,0,100] &&
+      empty.tp_gain==4 && empty.note.empty? && empty.effects.empty? && empty.damage.type==0 && empty.damage.element_id==0 && empty.damage.variance==20 &&
+      !empty.damage.critical && empty.damage.formula.bytesize==1 && t8_metadata_crc(empty.damage.formula)==4108050209 &&
+      [hit.scope,hit.hit_type,hit.mp_cost,hit.tp_cost,hit.repeats,hit.stype_id,hit.occasion,hit.speed,hit.success_rate]==[1,1,0,0,1,0,1,0,100] &&
+      hit.tp_gain==5 && hit.note.bytesize==87 && t8_metadata_crc(hit.note)==925419662 &&
+      hit.damage.type==1 && hit.damage.element_id==1 && hit.damage.variance==20 && hit.damage.critical &&
+      hit.damage.formula.bytesize==21 && t8_metadata_crc(hit.damage.formula)==1425121049
+    hit.effects.map{|a|[a.code,a.data_id,a.value1,a.value2]}==[[21,0,1.0,0.0]]
+  rescue StandardError
+    false
+  end
   def self.reviewed_encounter?(map,event,troop)
     (map==51 && [13,14].include?(event) && troop==1) || !!multi_enemy_roster(map,event,troop)
   end
@@ -103,7 +145,7 @@ module BS2CoopReverseHostJoin
     expected=multi_enemy_roster(map,event,troop);return true unless expected
     db=$data_troops[troop]
     db && db.members.map{|m|[m.enemy_id,m.hidden]}==expected.map{|id|[id,false]} &&
-      reviewed_tier1_single_troop?(db,troop) && reviewed_tier2_troop?(db,troop) && BS2CoopSolo.original_event?(map,event,troop)
+      reviewed_tier1_single_troop?(db,troop) && reviewed_tier2_troop?(db,troop) && reviewed_t8_troop?(db,troop) && BS2CoopSolo.original_event?(map,event,troop)
   end
   def self.safe_offer?(s)
     return false unless s && s[:phase]=='watching' && !s[:paused] && s[:lease]>0 && s[:seq]>0 && s[:origin][0]==$game_map.map_id

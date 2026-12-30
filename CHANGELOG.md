@@ -4,6 +4,11 @@
 
 ## Русский
 
+### v0.50-alpha
+- Добавлена только проверенная встреча карты 53 (событие 15, отряд 8) в экспериментальном совместном бою гостя: один противник с 600 HP и 50 MP. Теперь девять конкретных встреч.
+- Два настоящих клиента на одном ПК подтвердили оригинальные действия противника №7/60, вступление хоста с пяти клеток, навык №9 у обоих, нативную победу и отдельные 250 душ каждому без повторной выдачи. Обычные сейвы не изменены.
+- Другие встречи отряда 8 и скрытная ветка этого боя не расширены. Экспериментальный режим по-прежнему выключен по умолчанию. Полное прохождение и игра с двух физических ПК не проверены.
+
 ### v0.49-alpha
 - Добавлена совместная активация одного костра (карта 29, событие 15). Отдых каждого игрока остался оригинальным и индивидуальным. Нативно проверено отсутствие изменений личного состояния при активации, отдельный отдых обоих, создание F5-сохранения из 91 ключа, восстановление с новым гостем и совместимость проверенного прежнего кооп-сейва из 90 ключей. Все исходные контрольные сохранения сохранены без изменений.
 
@@ -158,6 +163,11 @@
 ---
 
 ## English
+
+### v0.50-alpha
+- Added only the reviewed map 53 (event 15, troop 8) guest-started shared battle: one enemy with 600 HP and 50 MP. Nine exact encounters are now covered.
+- Two real game clients on one PC verified original enemy actions #7/60, host joining within five tiles, skill #9 for both players, native victory and separate rewards of 250 souls each without duplicate grants. Ordinary saves were unchanged.
+- Other troop 8 encounters and the stealth branch are not expanded. The experimental mode remains off by default. Full campaign and physical two-PC play remain unverified.
 
 ### v0.49-alpha
 - Added shared activation for one bonfire (map 29, event 15), preserving individual original rest. Native tests verified no personal state changes on activation, separate rest by both players, creation of a 91-key F5 checkpoint, restoration with a fresh guest and compatibility with a reviewed prior 90-key co-op checkpoint. Original checkpoint files remained unchanged.
