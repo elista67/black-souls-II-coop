@@ -15,7 +15,7 @@ from protocol import integer,MAX_FRAME
 
 # This narrow multi-enemy scope was inspected against the local native game data.
 # Multiple members may share an enemy database ID; index is the identity.
-REVERSE_MULTI_ENEMY_TROOPS={(37,8,66):(40,40),(37,8,67):(40,40,40)}
+REVERSE_MULTI_ENEMY_TROOPS={(37,8,66):(40,40),(37,8,67):(40,40,40),(37,8,68):(41,)}
 REVERSE_EVENTS=frozenset(((51,13,1),(51,14,1))) | frozenset(REVERSE_MULTI_ENEMY_TROOPS)
 OFFER_TTL=15.0
 OWNER_TRANSITION_TTL=15.0
@@ -361,7 +361,7 @@ class ReverseBattle:
         bag=self._current_host_bag()
         return next((v[2] for v in bag['entries'] if v[:2]==['item',1]),0) if bag else 0
     def _fresh_enemy_targets(self,min_mp):
-        """Only a fresh joined roster permits reviewed MP-cost enemy spells."""
+        """Only a fresh joined roster permits reviewed native enemy skills."""
         stats=self.observed.stats or {};rows=stats.get('actors',[])
         if (self.phase!='joined' or self.observed.stats_seq!=self.observed.seq or len(rows)!=2 or
                 [r[0] for r in rows]!=[self.owner_actor,self._host_actor()] or [r[1] for r in rows]!=[0,1] or
@@ -372,6 +372,7 @@ class ReverseBattle:
     def _reviewed_enemy_skill_targets(self,skill_id):
         if skill_id==28:return self._fresh_enemy_targets(6)
         if skill_id==30:return {-1} if self._fresh_enemy_targets(12) else set()
+        if skill_id==9:return {-1} if self._fresh_enemy_targets(0) else set()
         return set()
 
     def _strict_native_options(self,opts):
@@ -397,9 +398,9 @@ class ReverseBattle:
             elif kind=='skill':
                 if sid==f['attack']:allowed=enemies
                 elif sid==f['guard']:allowed={-1}
-                elif sid in (14,15,25,28,30,33,34) and sid in f['skills'] and sid in f['learned']:
+                elif sid in (9,14,15,25,28,30,33,34) and sid in f['skills'] and sid in f['learned']:
                     if sid==14:allowed=enemies
-                    elif sid in (28,30):allowed=self._reviewed_enemy_skill_targets(sid)
+                    elif sid in (9,28,30):allowed=self._reviewed_enemy_skill_targets(sid)
                     elif sid==15:allowed={-1} if self.phase=='joined' and all_ally_heal else set()
                     elif sid==25:allowed={-1} if self.phase=='joined' and enemies else set()
                     elif sid==33:allowed=dead_allies
@@ -450,7 +451,7 @@ class ReverseBattle:
         if kind=='reverse_input_choose':
             if slot!=1:raise CommandError('only host chooses reverse input')
             skill_id=msg.get('item')
-            if (self.strict_skill_enabled and msg.get('kind')=='skill' and skill_id in (28,30) and
+            if (self.strict_skill_enabled and msg.get('kind')=='skill' and skill_id in (9,28,30) and
                     skill_id not in (self.offer['fidelity']['attack'],self.offer['fidelity']['guard'])):
                 target=msg.get('target')
                 if not integer(target,-1,63) or target not in self._reviewed_enemy_skill_targets(skill_id):
@@ -459,7 +460,7 @@ class ReverseBattle:
         if slot!=2:raise CommandError('only native guest finishes reverse input')
         pending=self.input.pending
         if (self.strict_skill_enabled and msg.get('accepted') is True and pending and pending['choice'] and
-                pending['choice'][0]=='skill' and pending['choice'][1] in (28,30) and
+                pending['choice'][0]=='skill' and pending['choice'][1] in (9,28,30) and
                 pending['choice'][1] not in (self.offer['fidelity']['attack'],self.offer['fidelity']['guard']) and
                 pending['choice'][2] not in self._reviewed_enemy_skill_targets(pending['choice'][1])):
             raise CommandError('native reviewed enemy skill target/caster no longer available')

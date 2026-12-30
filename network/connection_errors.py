@@ -17,6 +17,9 @@ JOIN_REASONS = {
 SAFE_REASONS = {
     **{code: reason for reason, code in JOIN_REASONS.items()},
     'game-response-invalid': 'connection refused',
+    'game-closed-required': 'the selected game is still running or another operation is active; close the game and retry',
+    'game-process-check-failed': 'could not verify whether the selected game is closed; no operation performed',
+    'game-bridge-stopped': 'the network bridge stopped; the game is still open; close it manually before restarting',
     'game-handshake-timeout': 'game handshake timed out',
     'game-disconnected': 'game disconnected during handshake',
     'tcp-refused': 'TCP connection refused',

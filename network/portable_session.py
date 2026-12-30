@@ -10,15 +10,15 @@ from checkpoint_repo import CheckpointRepository,CheckpointError,CheckpointPathE
 from checkpoint_picker import verify_checkpoint_choice,manifest_fingerprint,CheckpointSelectionError
 from story_event_rules import ALL_EVENT_RULES
 from story_progress_rules import STORY_RULES
-from process_guard import guard_game
+from process_guard import guard_game,guard_operation
 from protocol import MAX_FRAME
 from connection_errors import ConnectionFailure, bind_error_code
 from server import Session
-BUILD_TAG=b'BS2-coop-v0.43-alpha'
+BUILD_TAG=b'BS2-coop-v0.44-alpha'
 REVERSE_BUILD_TAG=b':reverse-alpha-checkpoint-v1'
 # Explicit private experiment only; ordinary launch stays unchanged.
 REVERSE_ENV=('JOIN','ACTION','PARITY','ESCAPE','DEATH','PARTIAL','OWNER_ESCAPE',
-             'RAISE','SKILL14','ITEM1','OWNER_TERMINAL','RAISE34','SKILL15','SKILL25','SKILL28','SKILL30')
+             'RAISE','SKILL14','ITEM1','OWNER_TERMINAL','RAISE34','SKILL15','SKILL25','SKILL28','SKILL30','SKILL9')
 def reverse_bridge_options(enabled):
     return dict(reverse_enabled=enabled,reverse_parity_enabled=enabled,
                 reverse_partial_death_enabled=enabled,reverse_owner_escape_enabled=enabled,
@@ -100,6 +100,10 @@ def prepare(folder,work,role,reverse_alpha=False):
     env.update(TEMP=str(temp),TMP=str(temp),USERPROFILE=str(profile),APPDATA=str(appdata),LOCALAPPDATA=str(local))
     return folder,work,ipc,env,fingerprint
 async def host(args,password):
+    with guard_operation(args.game):
+        return await _host(args,password)
+
+async def _host(args,password):
     addr=trusted_address(args.address)
     reverse_alpha=getattr(args,'reverse_alpha',False)
     autosave=getattr(args,'autosave',False)
@@ -172,6 +176,10 @@ def read_guest_resume_token(work):
     return token
 
 async def guest(args,password):
+    with guard_operation(args.game):
+        return await _guest(args,password)
+
+async def _guest(args,password):
     if getattr(args,'autosave',False):raise ValueError('only host enables autosave')
     if getattr(args,'resume_checkpoint',None):raise ValueError('Only host can resume a checkpoint / Только хост загружает сохранение')
     addr=trusted_address(args.address)

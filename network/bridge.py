@@ -6,6 +6,7 @@ No game files are changed by this program.
 import argparse
 import asyncio
 import os
+import tempfile
 import time
 import json
 import re
@@ -39,17 +40,25 @@ HEARTBEAT_INTERVAL = 2.0
 HEARTBEAT_TIMEOUT = 10.0
 
 def write_atomic(path, content):
-    # Unique temp file per process; each session needs its own directory.
-    tmp = path.with_name(path.name + f'.{os.getpid()}.tmp')
-    tmp.write_text(content, encoding='ascii', newline='\n')
-    for attempt in range(5):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            if attempt == 4:
-                raise
-            time.sleep(.01)
+    # Exclusive random temp in the destination directory: never truncate a
+    # preexisting hardlink/symlink left at the old predictable PID-based name.
+    fd,name=tempfile.mkstemp(prefix='.'+path.name+'.',suffix='.tmp',dir=path.parent)
+    tmp=Path(name)
+    try:
+        with os.fdopen(fd,'w',encoding='ascii',newline='\n') as f:
+            f.write(content)
+        for attempt in range(5):
+            try:
+                os.replace(tmp,path)
+                return
+            except PermissionError:
+                if attempt==4:raise
+                time.sleep(.01)
+    finally:
+        # Only the name created by this invocation, even after encoding or
+        # retry failures. Existing unrelated temporary names stay untouched.
+        tmp.unlink(missing_ok=True)
+
 
 def read_position(path):
     try:

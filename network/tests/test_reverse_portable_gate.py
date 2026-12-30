@@ -18,7 +18,7 @@ ORDINARY=('bs2_coop_probe','bs2_coop_event_interaction','bs2_coop_shared_event',
 ROLE={'host':('bs2_coop_host_attack','bs2_coop_guest_slot','bs2_coop_checkpoint'),
       'guest':('bs2_coop_native_preview','bs2_coop_follow_host')}
 EXPECTED_REVERSE=('JOIN','ACTION','PARITY','ESCAPE','DEATH','PARTIAL','OWNER_ESCAPE','RAISE',
-                  'SKILL14','ITEM1','OWNER_TERMINAL','RAISE34','SKILL15','SKILL25','SKILL28','SKILL30')
+                  'SKILL14','ITEM1','OWNER_TERMINAL','RAISE34','SKILL15','SKILL25','SKILL28','SKILL30','SKILL9')
 
 class ReversePortableGateTests(unittest.TestCase):
     def test_native_modules_guard_entire_file_before_any_executable_code(self):

@@ -60,7 +60,21 @@ module BS2CoopReverseHostJoin
   end
   def self.multi_enemy_roster(map,event,troop)
     return nil unless map==37 && event==8
-    {66=>[40,40],67=>[40,40,40]}[troop]
+    {66=>[40,40],67=>[40,40,40],68=>[41]}[troop]
+  end
+  # The tier2 candidate only permits the original no-op page and reviewed
+  # ordinary enemy action list. No phase/transform or custom event admission.
+  def self.reviewed_tier2_troop?(db,troop)
+    return true unless troop==68
+    return false unless db && db.pages.length==1
+    page=db.pages[0];c=page.condition
+    return false unless page.span==0 && page.list.length==1 && page.list[0].code==0 && page.list[0].parameters==[] &&
+      c && ![c.turn_valid,c.turn_ending,c.enemy_valid,c.actor_valid,c.switch_valid].any?
+    enemy=$data_enemies[41]
+    enemy && enemy.note.empty? &&
+      enemy.actions.map{|a|[a.skill_id,a.condition_type,a.rating]}==[[49,0,5],[222,0,5]]
+  rescue StandardError
+    false
   end
   def self.reviewed_encounter?(map,event,troop)
     (map==51 && [13,14].include?(event) && troop==1) || !!multi_enemy_roster(map,event,troop)
@@ -69,7 +83,7 @@ module BS2CoopReverseHostJoin
     expected=multi_enemy_roster(map,event,troop);return true unless expected
     db=$data_troops[troop]
     db && db.members.map{|m|[m.enemy_id,m.hidden]}==expected.map{|id|[id,false]} &&
-      BS2CoopSolo.original_event?(map,event,troop)
+      reviewed_tier2_troop?(db,troop) && BS2CoopSolo.original_event?(map,event,troop)
   end
   def self.safe_offer?(s)
     return false unless s && s[:phase]=='watching' && !s[:paused] && s[:lease]>0 && s[:seq]>0 && s[:origin][0]==$game_map.map_id

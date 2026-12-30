@@ -4,6 +4,12 @@
 
 ## Русский
 
+### v0.44-alpha
+- В v0.44 в экспериментальном бою гостя добавлены отряд 68 на карте 37 (событие 8) и навык №9: гарантированное попадание по всем живым противникам без расхода MP/TP. Проверена нативная победа, по 300 душ каждому.
+- Запуск и обновление одной копии игры теперь блокируются, если эта копия уже открыта или занята другой операцией. При остановке сетевого моста игра не закрывается автоматически.
+- Укреплена безопасная запись служебных файлов Python-моста: уникальные временные имена с эксклюзивным созданием, сохранение прежнего файла при ошибках записи. Проверено на синтетической жёсткой ссылке.
+- Совместный бой остаётся экспериментальным и выключен по умолчанию. Отряды 69/70, полный сюжет и игра с двух физических ПК пока не подтверждены.
+
 ### v0.43-alpha
 - Исправлены переходы между картами: старый спрайт и метки напарника исчезают с предыдущей локации, F8 и панель используют актуальные данные.
 - Улучшено повторное подключение: гость не займёт место хоста; старые координаты не разрешают новые действия до подтверждения позиции. Проверен повтор связи с тем же игровым процессом в контролируемом тесте.
@@ -127,6 +133,12 @@
 ---
 
 ## English
+
+### v0.44-alpha
+- v0.44 adds troop 68 on map 37 (event 8) and native skill #9 in experimental guest-started battles: certain-hit, all living enemies, no MP/TP cost. Native victory verified, 300 souls per player.
+- Starting or updating the same game copy is blocked while it is open or another co-op operation holds it. If the network bridge stops, the game is not closed automatically.
+- Hardened Python bridge file writes with unique, exclusively created temporary filenames; existing destination kept on write failure. Verified using a synthetic hardlink.
+- Guest-started joint battles remain experimental and off by default. Troops 69/70, the complete campaign and physical two-PC play are not yet verified.
 
 ### v0.43-alpha
 - Fixed map transitions: old partner sprites and signals disappear; F8 and the panel use current data.

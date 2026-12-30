@@ -4,7 +4,8 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'network'))
 from portable_session import game_fingerprint
-VERSION='0.43-alpha'
+from process_guard import guard_operation
+VERSION='0.44-alpha'
 NAME=re.compile(r'bs2_coop_[a-z_]+\Z')
 
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -22,6 +23,10 @@ def atomic(path,data):
         if os.path.exists(temp):os.unlink(temp)
 
 def install(game,role,update=False,verify=game_fingerprint):
+    with guard_operation(game):
+        return _install(game,role,update,verify)
+
+def _install(game,role,update=False,verify=game_fingerprint):
     game=Path(game).resolve()
     if not (game/'Game.exe').is_file():raise ValueError('Game.exe missing')
     verify(game)

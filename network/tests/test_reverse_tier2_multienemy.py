@@ -15,7 +15,7 @@ class ReverseTier2MultiEnemyTests(unittest.TestCase):
         self.assertEqual(f.s.solo.current()['phase'],'active')
 
     def test_exact_tier2_scope_and_solo_fallback(self):
-        for troop in (68,69,70):
+        for troop in (69,70):
             with self.subTest(troop=troop):
                 self.assert_excluded(self.make(troop),troop)
                 bad=multi.Fixture()
@@ -38,7 +38,7 @@ class ReverseTier2MultiEnemyTests(unittest.TestCase):
         self.assertEqual(before,after)
 
     def test_exact_enemy41_identity_not_legacy40_and_complete_dead_rows(self):
-        for troop,count in ((68,1),(69,2),(70,3)):
+        for troop,count in ((69,2),(70,3)):
             f=self.make(troop);self.assert_excluded(f,troop)
             self.denied(f,lambda:f.obs('start',troop=troop,location=[37,1,9],owner_actor=10))
             for enemy in (40,41,42):
@@ -48,7 +48,7 @@ class ReverseTier2MultiEnemyTests(unittest.TestCase):
             self.denied(f,lambda:f.stats(enemies=[]))
 
     def test_exact_living_target_and_all_enemy_options(self):
-        for troop in (68,69,70):
+        for troop in (69,70):
             f=self.make(troop);self.assert_excluded(f,troop)
             f.a.pos['y']=4
             self.denied(f,lambda:f.offer())
@@ -58,7 +58,7 @@ class ReverseTier2MultiEnemyTests(unittest.TestCase):
             self.denied(f,lambda:f.inp(f.a,'choose',input_id=1,kind='skill',item=30,target=-1))
 
     def test_complete_zero_roster_required_for_single_atomic_victory(self):
-        for troop,count in ((68,1),(69,2),(70,3)):
+        for troop,count in ((69,2),(70,3)):
             f=self.make(troop);self.assert_excluded(f,troop)
             self.denied(f,lambda:f.stats(host=80,enemies=[[41,i,0,300,400,400,0,500] for i in range(count)]))
             self.denied(f,lambda:f.obs('end',result=0))
@@ -68,7 +68,7 @@ class ReverseTier2MultiEnemyTests(unittest.TestCase):
             self.assertNotIn('ss.37.8.D',f.s.progress.values)
 
     def test_escape_report_cannot_drop_duplicate_same_db_id(self):
-        for troop,count in ((68,1),(69,2),(70,3)):
+        for troop,count in ((69,2),(70,3)):
             f=self.make(troop);self.assert_excluded(f,troop)
             self.denied(f,lambda:f.inp(f.b,'open',input_id=1,actor=202,options=[['escape',0,[-1]]]))
             rows=[[41,i,300,300,400,400,0,500] for i in range(count)]
@@ -92,11 +92,11 @@ class ReverseTier2MultiEnemyTests(unittest.TestCase):
         for rel in ('guest/Mods/bs2_coop_reverse_owner/main.rb','host/Mods/bs2_coop_reverse_host_join/main.rb'):
             source=(root/rel).read_text(encoding='utf-8')
             roster=source.split('  def self.multi_enemy_roster(map,event,troop)\n',1)[1].split('  end',1)[0]
-            self.assertIn('{66=>[40,40],67=>[40,40,40]}[troop]',roster)
-            self.assertNotIn('reviewed_tier2_troop?',source)
-            for forbidden in ('68=>','69=>','70=>'):
+            self.assertIn('{66=>[40,40],67=>[40,40,40],68=>[41]}[troop]',roster)
+            self.assertIn('reviewed_tier2_troop?',source)
+            for forbidden in ('69=>','70=>'):
                 self.assertNotIn(forbidden,roster)
             self.assertIn('db.members.map{|m|[m.enemy_id,m.hidden]}==expected.map{|id|[id,false]}',source)
         preview=(root/'host/Mods/bs2_coop_reverse_preview/main.rb').read_text(encoding='utf-8')
         self.assertIn('BS2CoopReverseHostJoin.reviewed_encounter?(status[:origin][0],status[:event],troop)',preview)
-        self.assertNotIn('reviewed_tier2_troop?',preview)
+        self.assertIn('reviewed_tier2_troop?',preview)

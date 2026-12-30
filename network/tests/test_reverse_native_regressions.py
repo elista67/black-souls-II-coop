@@ -47,15 +47,15 @@ class ReverseNativeRegressionContracts(unittest.TestCase):
 
     def test_reviewed_ruby_encounter_tuples_match_exact_server_allowlist(self):
         # The source shapes intentionally pin the native allowlist, including
-        # exact map/event conjunction and the two reviewed multi-enemy rosters.
+        # exact map/event conjunction and the exact reviewed enemy rosters.
         # Any expansion must be reviewed on both native peers and server.
-        self.assertEqual(REVERSE_EVENTS, {(51, 13, 1), (51, 14, 1), (37, 8, 66), (37, 8, 67)})
+        self.assertEqual(REVERSE_EVENTS, {(51, 13, 1), (51, 14, 1), (37, 8, 66), (37, 8, 67), (37, 8, 68)})
         for text in (self.owner, self.join):
             with self.subTest(role='guest' if text is self.owner else 'host'):
                 roster = method(text, 'self.multi_enemy_roster')
                 self.assertEqual(roster.split(), [
                     'return', 'nil', 'unless', 'map==37', '&&', 'event==8',
-                    '{66=>[40,40],67=>[40,40,40]}[troop]',
+                    '{66=>[40,40],67=>[40,40,40],68=>[41]}[troop]',
                 ])
                 reviewed = method(text, 'self.reviewed_encounter?').strip()
                 self.assertEqual(reviewed, '(map==51 && [13,14].include?(event) && troop==1) || !!multi_enemy_roster(map,event,troop)')

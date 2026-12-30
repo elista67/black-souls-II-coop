@@ -26,7 +26,21 @@ module BS2CoopReverseOwner
 
   def self.multi_enemy_roster(map,event,troop)
     return nil unless map==37 && event==8
-    {66=>[40,40],67=>[40,40,40]}[troop]
+    {66=>[40,40],67=>[40,40,40],68=>[41]}[troop]
+  end
+  # The tier2 candidate only permits the original no-op page and reviewed
+  # ordinary enemy action list. No phase/transform or custom event admission.
+  def self.reviewed_tier2_troop?(db,troop)
+    return true unless troop==68
+    return false unless db && db.pages.length==1
+    page=db.pages[0];c=page.condition
+    return false unless page.span==0 && page.list.length==1 && page.list[0].code==0 && page.list[0].parameters==[] &&
+      c && ![c.turn_valid,c.turn_ending,c.enemy_valid,c.actor_valid,c.switch_valid].any?
+    enemy=$data_enemies[41]
+    enemy && enemy.note.empty? &&
+      enemy.actions.map{|a|[a.skill_id,a.condition_type,a.rating]}==[[49,0,5],[222,0,5]]
+  rescue StandardError
+    false
   end
   def self.reviewed_encounter?(map,event,troop)
     (map==51 && [13,14].include?(event) && troop==1) || !!multi_enemy_roster(map,event,troop)
@@ -34,7 +48,7 @@ module BS2CoopReverseOwner
   def self.native_multi_enemy_roster?(map,event,troop)
     expected=multi_enemy_roster(map,event,troop);return true unless expected
     db=$data_troops[troop]
-    return false unless db && db.members.map{|m|[m.enemy_id,m.hidden]}==expected.map{|id|[id,false]}
+    return false unless db && db.members.map{|m|[m.enemy_id,m.hidden]}==expected.map{|id|[id,false]} && reviewed_tier2_troop?(db,troop)
     $game_troop && $game_troop.members.map{|b|[b.enemy_id,b.index]}==expected.each_with_index.map{|id,i|[id,i]}
   end
   def self.eligible_local
@@ -1311,11 +1325,44 @@ module BS2CoopReverseOwner
     join_fatal('native item proof '+e.class.to_s+' '+e.message.to_s[0,100])
   end
   def self.private_all_skill_enabled?(id)
-    [15,25,30].include?(id) && ENV['BS2_REVERSE_SKILL'+id.to_s+'_PRIVATE']=='1'
+    [9,15,25,30].include?(id) && ENV['BS2_REVERSE_SKILL'+id.to_s+'_PRIVATE']=='1'
   end
-  # Exact original reviewed empty-note normal actions. The native scope
-  # resolves all living friends/enemies; the remote client supplies no list.
+  # Exact original certain-hit #9 scope2 uses all live enemies.
+  # The action accepts only the native no-selection token, no caller list.
+  def self.remote_zero_cost_enemy_skill_targets(a,id)
+    return [] unless id==9 && private_all_skill_enabled?(id) && action_live? &&
+      !owner_departed? && !@owner_transition && @join[:candidate] &&
+      a.equal?(@join[:candidate][:actor]) && a.alive? && !a.confusion? && ![a.attack_skill_id,a.guard_skill_id].include?(id)
+    f=@join[:candidate][:profile][:fidelity];learned=a.instance_variable_get(:@skills)
+    return [] unless f[:learned].include?(id) && f[:skills].include?(id) && learned.is_a?(Array) &&
+      learned.include?(id) && a.skills.any?{|v|v.id==id}
+    item=$data_skills[id]
+    return [] unless item.is_a?(RPG::Skill) && item.id==id && item.scope==2 && item.occasion==1 &&
+      item.stype_id==1 && item.mp_cost==0 && item.tp_cost==0 && item.hit_type==0 && item.success_rate==100 &&
+      item.repeats==1 && item.tp_gain==0 && item.speed==0 && item.required_wtype_id1==0 && item.required_wtype_id2==0 &&
+      item.note.empty? && item.effects.empty? && item.damage.type==1 && item.damage.element_id==4 &&
+      item.damage.variance==20 && item.damage.critical==false && !item.need_selection? &&
+      item.for_opponent? && item.for_all? && !item.for_random?
+    formula=item.damage.formula
+    # Compare identical original arithmetic formula bytes against a second
+    # native DB record. Reference #8 is not authorized by this gate.
+    reference_id=8
+    reviewed=$data_skills[reference_id]
+    return [] unless formula.is_a?(String) && formula.bytesize==21 &&
+      formula =~ /\A(?:[0-9.()+*\/\-\s]|[ab]\.(?:atk|def|mat|mdf|agi|luk|mhp|mmp|hp|mp))+\z/ &&
+      reviewed.is_a?(RPG::Skill) && reviewed.id==reference_id && formula==reviewed.damage.formula &&
+      remote_quick_idle?(SceneManager.scene)
+    return [] unless item.item_cost==0 && a.skill_gold_cost(item)==0 && a.skill_hp_cost(item)==0 &&
+      a.skill_mp_cost(item)==0 && a.skill_tp_cost(item)==0 && a.usable?(item)
+    actors=$game_party.battle_members
+    return [] unless actors.length==2 && actors[0].id==@owner && actors[1].equal?(a) && !$game_troop.alive_members.empty?
+    [-1]
+  rescue StandardError
+    []
+  end
+  # Exact reviewed no-explicit-selection native actions only.
   def self.remote_all_skill_targets(a,id)
+    return remote_zero_cost_enemy_skill_targets(a,id) if id==9
     return [] unless private_all_skill_enabled?(id) && action_live? && !owner_departed? && !@owner_transition && @join[:candidate] &&
       a.equal?(@join[:candidate][:actor]) && a.alive? && !a.confusion? && ![a.attack_skill_id,a.guard_skill_id].include?(id)
     f=@join[:candidate][:profile][:fidelity];learned=a.instance_variable_get(:@skills)
@@ -1436,7 +1483,7 @@ module BS2CoopReverseOwner
       single_targets=remote_single_skill_targets(a,id)
       options[id]=single_targets unless single_targets.empty?
     end
-    [15,25,30].each do |id|
+    [9,15,25,30].each do |id|
       all_targets=remote_all_skill_targets(a,id)
       options[id]=all_targets unless all_targets.empty?
     end
