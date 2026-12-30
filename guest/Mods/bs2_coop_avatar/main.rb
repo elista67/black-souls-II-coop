@@ -14,6 +14,7 @@ module BS2CoopAvatar
   end
   def self.emit
     return unless $game_party && $game_player
+    return unless defined?(BS2Progress) && BS2Progress.class_ready?
     actor=$game_party.leader
     return unless actor && actor.respond_to?(:id) && actor.id>0
     name=safe(actor.name)

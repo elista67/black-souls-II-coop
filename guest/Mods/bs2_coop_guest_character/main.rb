@@ -136,12 +136,15 @@ module BS2CoopGuestCharacter
       a=raw.to_s.split("\t")
       if a[0]==req && raw[-1,1]=="\n"
         @pending=nil
+        @offered=false if a[1]=='rejected'
         log('CHARACTER_RECEIPT',a[1])
         return
       end
     rescue IOError,SystemCallError
     end
-    @pending=nil if Time.now-t>5
+    if Time.now-t>5
+      @pending=nil;@offered=false
+    end
   end
   def self.equip_send(kind,args)
     @counter+=1
@@ -243,10 +246,23 @@ module BS2CoopGuestCharacter
   rescue StandardError=>e
     log('HOST_CHARACTER_ERROR',e.class,e.message)
   end
+  # A resumed session owns the original guest template/class. A fresh local
+  # selection with a different identity must not import its bag or character.
+  # New sessions may offer only after native intro completion; character first.
+  def self.native_identity_ready?(require_seeded=false)
+    return false unless defined?(BS2Progress) && BS2Progress.class_ready? && $game_party
+    actor=$game_party.leader;state=read_state
+    return false unless actor && state && state[:role]==2
+    value=state[:character]
+    return !require_seeded unless value
+    actor.id==value[:template] && actor.class_id==value[:class_id]
+  rescue StandardError
+    false
+  end
   def self.guest_tick
     return if defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
     state=read_state
-    return unless state && state[:role]==2 && defined?(BS2Progress) && BS2Progress.saving_blocked? && $game_party
+    return unless state && state[:role]==2 && defined?(BS2Progress) && BS2Progress.saving_blocked? && BS2Progress.class_ready? && $game_party
     return if defined?(BS2CoopNativePreview) && BS2CoopNativePreview.active?
     actor=$game_party.leader
     return unless actor

@@ -60,7 +60,8 @@ module BS2CoopDialogue
     m=$game_map.map_id
     texts=$game_message.texts.map{|v|v.to_s}
     choices=$game_message.choices.map{|v|v.to_s}
-    active=$game_message.busy? && (!texts.empty? || !choices.empty?)
+    # Intro/class selection is personal; publish inactive instead of copying its choices.
+    active=defined?(BS2Progress) && !BS2Progress.personal_intro_map? && $game_message.busy? && (!texts.empty? || !choices.empty?)
     proc=active && !choices.empty? ? $game_message.choice_proc : nil
     row=active ? [m,true,$game_message.background,$game_message.position,$game_message.face_name,$game_message.face_index,texts,choices] : [m,false]
     return if !force && row==@last && proc.equal?(@last_proc)
@@ -141,6 +142,10 @@ module BS2CoopDialogue
   def self.guest_poll(state)
     return if defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
     return unless $game_map && $game_message && defined?(BS2Progress) && BS2Progress.saving_blocked?
+    if BS2Progress.personal_intro_map? || !defined?(BS2CoopGuestCharacter) || !BS2CoopGuestCharacter.native_identity_ready?(true)
+      @pending=nil;@release=true if mirroring?
+      return
+    end
     # A newer prompt's cursor must never move the old visible window.
     @cursor=state && state[:seq]==@mirror_seq ? state[:cursor] : nil
     @recent_choices=state ? state[:recent_choices] : {}

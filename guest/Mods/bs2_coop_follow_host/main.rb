@@ -44,7 +44,8 @@ module BS2CoopFollowHost
       !$game_map.interpreter.running? && !$game_message.busy? && !$game_player.transfer?
   end
   def self.request_transfer(pos)
-    return false unless safe?
+    return false unless safe? && defined?(BS2Progress) && BS2Progress.class_ready? && BS2Progress.saving_blocked? && defined?(BS2CoopGuestCharacter) && BS2CoopGuestCharacter.native_identity_ready?(true)
+    return false if BS2Progress::INTRO_MAPS.include?(pos[0])
     battle=read_fresh('battle-observation.tsv','BS2OBS1')
     return false if battle && battle[0][4]=='active'
     map,x,y,d,seq=pos
@@ -66,8 +67,9 @@ module BS2CoopFollowHost
       log('FOLLOW_DISABLED')
       return
     end
+    return unless defined?(BS2Progress) && BS2Progress.class_ready? && BS2Progress.saving_blocked? && defined?(BS2CoopGuestCharacter) && BS2CoopGuestCharacter.native_identity_ready?(true)
     pos=host_position
-    return unless pos && $game_map
+    return unless pos && $game_map && !BS2Progress::INTRO_MAPS.include?(pos[0])
     @enabled=true
     @last_host_map=pos[0]
     @pending=pos
@@ -76,7 +78,7 @@ module BS2CoopFollowHost
   end
   def self.tick
     return if defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
-    return unless @enabled && $game_map
+    return unless @enabled && $game_map && defined?(BS2Progress) && BS2Progress.class_ready? && BS2Progress.saving_blocked? && defined?(BS2CoopGuestCharacter) && BS2CoopGuestCharacter.native_identity_ready?(true)
     pos=host_position
     unless pos
       @pending=nil

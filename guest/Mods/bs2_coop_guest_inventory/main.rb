@@ -130,13 +130,14 @@ module BS2CoopGuestInventory
       a=raw.to_s.split("\t")
       if a[0]==req && raw[-1,1]=="\n"
         @pending=nil
+        @offered=false if a[1]=='rejected'
         log('BAG_RECEIPT',a[1])
         return
       end
     rescue IOError,SystemCallError
     end
     if Time.now-t>5
-      @pending=nil
+      @pending=nil;@offered=false
       log('BAG_RECEIPT_TIMEOUT')
     end
   end
@@ -162,7 +163,9 @@ module BS2CoopGuestInventory
   def self.map_tick
     return if defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
     state=read_state
-    return unless state && state[:role]==2 && defined?(BS2Progress) && BS2Progress.saving_blocked? && $game_party
+    return unless state && state[:role]==2 && defined?(BS2Progress) && BS2Progress.saving_blocked? && BS2Progress.class_ready? && $game_party
+    # No bag offer/import until the matching native character is accepted.
+    return unless defined?(BS2CoopGuestCharacter) && BS2CoopGuestCharacter.native_identity_ready?(true)
     @role=2
     receipt
     if state[:bag]

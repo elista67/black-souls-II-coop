@@ -4,6 +4,11 @@
 
 ## Русский
 
+### v0.46-alpha
+- Каждый игрок вводит имя, проходит родное вступление и выбирает свой класс самостоятельно. Отдельный выбор внешности не добавлен. Общий прогресс, сумка, персонаж и следование не активируются до конца оригинального вступления, в том числе последней сцены после перехода на Map1.
+- Персонаж гостя синхронизируется прежде его сумки. Несовпадающий персонаж при повторном входе не импортирует прежнюю сумку и прогресс; F8 выключен по умолчанию, ручное F9 на первой спокойной карте сохранено.
+- В реальной игре онлайн на двух клиентах одного ПК проверены выбор классов actor3/class2 и actor9/class8, родные раздельные стартовые награды, прохождение вступления через карты 97/98, первичная синхронизация и независимое перемещение. Отдельно проверены создание и нативная загрузка обычного сохранения в тестовой копии, повторное подключение к тому же сеансу, сохранение класса и сумки без повторной выдачи; файл сохранения не изменён. Все старые сохранения и игра с двух физических ПК не проверены.
+
 ### v0.45-alpha
 - В v0.45 добавлены два проверенных отряда на карте 37 (событие 8): 65 и 69. Совместное вступление хоста в бой гостя теперь проверено для семи конкретных встреч. Отряд 70 остаётся отдельным боем гостя.
 - На карте 51 (событие 95) оба игрока видят исходное меню из шести вариантов. Хост выбирает одну награду, которую получают оба ровно один раз. При потере связи до подтверждения выдача блокируется.
@@ -140,6 +145,11 @@
 ---
 
 ## English
+
+### v0.46-alpha
+- Each player independently enters a name, completes the original introduction and chooses a class; no separate appearance picker. Shared progress, bag, character and following remain inactive throughout the original introduction, including the final scene after transfer to Map1.
+- The guest character is synchronized before its bag. A mismatched rejoining character cannot import previous inventory or progress; F8 remains off by default and manual F9 is available on the first safe map.
+- On two real game clients connected online on one PC, verified original actor3/class2 and actor9/class8 selection, distinct native starting rewards, the introduction through maps 97/98, initial synchronization and independent movement. A separate disposable native ordinary-save creation and reload, rejoin to the same session and preservation of class and bag without a second seed were verified; the save file stayed unchanged. Not every older save or physical two-PC session has been verified.
 
 ### v0.45-alpha
 - v0.45 adds reviewed troops 65 and 69 on map 37 (event 8). Guest-started shared battles now cover seven exact encounters; troop 70 remains an independent guest fight.

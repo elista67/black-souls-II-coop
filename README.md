@@ -4,7 +4,7 @@
 
 **The mod is free.** Voluntary support and development updates: [Boosty elista](https://boosty.to/elista).
 
-**v0.45-alpha** · [Русский](#русский) · [English](#english)
+**v0.46-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
 
@@ -16,6 +16,7 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Что уже можно делать
 
+- В v0.46 каждый игрок самостоятельно проходит оригинальное вступление, вводит имя и выбирает свой класс в родном меню игры. Стартовые награды у каждого свои. Общий прогресс и F8 недоступны до окончания вступления; на первой спокойной карте гость может нажать F9. Отдельного выбора внешности нет.
 - Ходить по разным картам или вместе сражаться с противниками. F8 включает следование за хостом по желанию; метка справа сверху показывает ON/OFF.
 - Начинать бой одному, если второй игрок дальше 5 клеток. Подойти к метке BATTLE и вступить посреди боя. Побег каждого игрока отдельный. У гостя отображается обычная анимация входа в бой.
 - Играть за отдельных персонажей, использовать свои предметы, экипировку и души.
@@ -44,12 +45,12 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Скачать
 
-- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.45-alpha.zip)
+- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.46-alpha.zip)
 - [Загрузчик модов 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### Как начать играть?
 
-1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.45-alpha.zip) и распакуй его.
+1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.46-alpha.zip) и распакуй его.
 2. У каждого игрока должна быть своя копия игры. Сделай резервную копию и установи [загрузчик модов 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Запусти `Start-Coop.cmd`, выбери роль (хост или гость), укажи папку игры и установи мод.
 4. В том же запускаторе выбери «Запустить». Хост начинает игру, гость подключается по локальной сети или защищённой VPN. Для экспериментального боя гостя оба игрока включают соответствующий пункт в запускаторе. Хост при запуске выбирает новый сеанс или нужный кооп-сейв.
@@ -59,7 +60,7 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Насколько мод готов?
 
-Проверено на двух клиентах игры на одном ПК. Ещё предстоит проверить игру с двух физических ПК, остальные квесты и полное прохождение. В экспериментальном бою гостя подтверждены семь конкретных встреч, а не все противники игры: атака/защита, навыки №9/14/15/25/28/30/33/34 и предмет №1. В v0.42 на карте 37 проверены выбор живой цели и победа. Отряд 70 карты 37 пока остаётся отдельным боем гостя; авто-восстановление незавершённого боя после обрыва связи не подтверждено. Автосохранение проверено в спокойной сцене, а обычная F5 работает при выключенном автосохранении. При загрузке сохранения восстанавливаются состояние мира, позиция хоста и раздельные сумки; прежняя позиция гостя не сохраняется. Используй тестовые сейвы, не открывай порт в Интернет.
+Проверено на двух клиентах игры на одном ПК. Ещё предстоит проверить игру с двух физических ПК, остальные квесты и полное прохождение. В экспериментальном бою гостя подтверждены семь конкретных встреч, а не все противники игры: атака/защита, навыки №9/14/15/25/28/30/33/34 и предмет №1. В v0.42 на карте 37 проверены выбор живой цели и победа. Отряд 70 карты 37 пока остаётся отдельным боем гостя; авто-восстановление незавершённого боя после обрыва связи не подтверждено. Автосохранение проверено в спокойной сцене, а обычная F5 работает при выключенном автосохранении. При загрузке сохранения восстанавливаются состояние мира, позиция хоста и раздельные сумки; прежняя позиция гостя не сохраняется. Оригинальный выбор двух разных классов, их стартовые награды и раздельное перемещение после вступления проверены онлайн на двух клиентах одного ПК. Также проверены загрузка созданного отдельно тестового обычного сохранения с выбранным классом и повторное подключение к тому же сеансу без повторной выдачи наград или изменения файла сохранения. Это не проверка всех старых сохранений. Используй тестовые сейвы, не открывай порт в Интернет.
 
 [Что нового в версиях](CHANGELOG.md#русский) · [Технические детали](TECHNICAL.md#русский)
 
@@ -75,6 +76,7 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### What's working
 
+- In v0.46 each player independently completes the original introduction, enters a name and chooses a class through the game’s own menu. Starting rewards remain separate. Shared progress and F8 are unavailable during the introduction; the guest can press F9 on the first safe map. No separate appearance picker.
 - Explore separate maps or fight enemies together. F8 toggles optional host following; the upper-right indicator shows ON/OFF.
 - Start a battle alone when the other player is more than 5 tiles away. Approach the BATTLE marker to join an ongoing fight. Each player can escape separately. The guest sees the original battle transition.
 - Play separate characters, with your own items, equipment and souls.
@@ -104,12 +106,12 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### Downloads
 
-- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.45-alpha.zip)
+- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.46-alpha.zip)
 - [Mod loader 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### How to start
 
-1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.45-alpha.zip) and extract it.
+1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.46-alpha.zip) and extract it.
 2. Each player needs their own copy of the game. Back it up and install the [mod loader 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Double-click `Start-Coop.cmd`, select host or guest, choose your game folder and install.
 4. Choose Start in the same launcher. The host starts the game, then the guest joins via a local network or secure private VPN. To try guest-started battles, both players enable the corresponding experimental option. The host chooses a new session or an existing checkpoint.
@@ -119,6 +121,6 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### How ready is it?
 
-Two real game clients were tested on one PC. Physical two-PC play, remaining quests and a full campaign still need testing. Guest-started battle mode covers seven exact encounters, not every enemy: attack/guard, selected skills #9/14/15/25/28/30/33/34 and item #1. The two map 37 battles added in v0.42 verified living target selection and native victory. Map 37 troop 70 still uses independent guest battles. Automatic recovery of an unfinished experimental battle after connection loss is not verified. Native idle autosave and default-off manual F5 have been verified. Resume restores world state, host position and separate bags; the guest’s old position is not persisted. Use disposable saves and do not expose the port to the Internet.
+Two real game clients were tested on one PC. Physical two-PC play, remaining quests and a full campaign still need testing. Guest-started battle mode covers seven exact encounters, not every enemy: attack/guard, selected skills #9/14/15/25/28/30/33/34 and item #1. The two map 37 battles added in v0.42 verified living target selection and native victory. Map 37 troop 70 still uses independent guest battles. Automatic recovery of an unfinished experimental battle after connection loss is not verified. Native idle autosave and default-off manual F5 have been verified. Resume restores world state, host position and separate bags; the guest’s old position is not persisted. Independent original selection of two different classes, their starting rewards and separate movement after the introduction were verified online on two clients on one PC. A separately created disposable native ordinary save with the selected class was also loaded and rejoined to the same session without duplicate rewards or changing the save file. This does not verify every older save. Use disposable saves and do not expose the port to the Internet.
 
 [Version history](CHANGELOG.md#english) · [Technical details](TECHNICAL.md#english)

@@ -50,6 +50,32 @@ module BS2Progress
     $game_map && $game_player && $game_message && $game_self_switches && $game_switches && $game_variables &&
       !$game_map.interpreter.running? && !$game_message.busy? && !$game_player.transfer?
   end
+  # Exact original opening route: Map185 -> Map7 class -> Map110 ->
+  # Map97/98 player-controlled region events -> Map99 -> Map1. Map99's
+  # original event continues executing after transfer to Map1, so wait
+  # for the first genuinely safe native map frame before opening co-op.
+  INTRO_MAPS=[185,7,110,97,98,99].freeze
+  def self.class_ready?
+    return false unless $game_map && $game_party && $game_switches && $game_variables && $game_self_switches
+    selection=$game_variables[6];actor=$game_party.leader
+    if INTRO_MAPS.include?($game_map.map_id) || !$game_switches[102] ||
+      !selection.is_a?(Integer) || !(1..9).include?(selection) || !actor || actor.id!=selection+1
+      @intro_ready_party=nil;@intro_ready_selection=nil
+      return false
+    end
+    # Runtime-only latch tied to the actual new/loaded native party. It
+    # cannot survive a different loaded party or a return to the intro.
+    return true if @intro_ready_party.equal?($game_party) && @intro_ready_selection==selection
+    return false unless safe_map?
+    @intro_ready_party=$game_party;@intro_ready_selection=selection
+    true
+  rescue StandardError
+    false
+  end
+  # Original intro remains private on both peers, even on a revisit.
+  def self.personal_intro_map?
+    !$game_map || INTRO_MAPS.include?($game_map.map_id) || !class_ready?
+  end
   def self.rule_applies?(parts)
     parts[0]==:switch || parts[0]==:variable || parts[0]==$game_map.map_id || parts[0,2]==[101,16] || parts[0,2]==[51,95] ||
       (parts[2]=='A' && defined?(BS2CoopEventInteraction) && BS2CoopEventInteraction::PICKUPS.has_key?(parts[0,2]))
@@ -74,8 +100,10 @@ module BS2Progress
   end
   def self.saving_blocked?; @enabled; end
   def self.enable
+    return unless safe_map? && class_ready?
     data=read_state
     if data && data[:role]==2 && !@enabled
+      return unless defined?(BS2CoopGuestCharacter) && BS2CoopGuestCharacter.native_identity_ready?
       @enabled=true
       log('GUEST_PROGRESS_ENABLED')
     end
@@ -83,7 +111,7 @@ module BS2Progress
   # First choose a character and finish the initial map. Never force travel.
   def self.auto_enable
     return if @enabled || ENV['BS2_COOP_AUTO_JOIN']!='1'
-    return unless safe_map? && $game_map.map_id!=1 && $game_party && $game_party.leader
+    return unless safe_map? && $game_map.map_id!=1 && class_ready?
     data=read_state
     return unless data && data[:role]==2
     enable
@@ -126,7 +154,7 @@ module BS2Progress
     log('PATCH_SENT',req,revision,rows.length)
   end
   def self.update
-    return if @disabled || !safe_map?
+    return if @disabled || !safe_map? || !class_ready?
     data=read_state
     return unless data
     return if data[:role]==2 && defined?(BS2CoopSolo) && BS2CoopSolo.guest_busy?
@@ -143,6 +171,7 @@ module BS2Progress
       end
       publish(data[:revision],rows)
     elsif @enabled
+      return unless defined?(BS2CoopGuestCharacter) && BS2CoopGuestCharacter.native_identity_ready?(true)
       RULES.each do |key,parts|
         next if defined?(BS2CoopSolo) && BS2CoopSolo.owns_flag?(parts)
         next unless values.has_key?(key) && rule_applies?(parts)

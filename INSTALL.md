@@ -6,7 +6,7 @@
 
 ### 1. Подготовь игру
 
-- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.45-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
+- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.46-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
 - Сделай отдельную копию своей игры, чтобы оригинал и сохранения остались нетронутыми.
 - Установи [загрузчик модов Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 в эту копию игры.
 - Если на компьютере нет Python, установи его. Для тестов использовался Python 3.14.
@@ -86,7 +86,7 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 Для теста экспериментального режима добавь `--reverse-alpha` в конец обеих команд выше (хоста и гостя). Для обычной игры не добавляй этот параметр. Режимы не смешиваются.
 
-Обоим нужно ввести одинаковый пароль сессии, не короче 12 символов. В окне загрузчика нажмите «ОК». После выбора героя и выхода из начальной зоны общий прогресс гостя включается автоматически. Игроки могут ходить по разным локациям. F8 включает/выключает следование за хостом; метка справа сверху показывает ON или OFF. F9 остаётся ручным включением общего прогресса.
+Обоим нужно ввести одинаковый пароль сессии, не короче 12 символов. В окне загрузчика нажмите «ОК». Начав новую игру, каждый самостоятельно вводит имя, выбирает класс и проходит всё родное вступление. На первой спокойной карте гость может нажать F9, чтобы включить общий прогресс; на последующих безопасных картах он также может включиться автоматически. До конца вступления F8 и F9 не включают кооператив. Затем игроки могут ходить по разным локациям. F8 включает/выключает следование за хостом, по умолчанию оно выключено; метка справа сверху показывает ON или OFF. Не выбирай другой класс при повторном входе в уже начатую сессию: несовпадающий персонаж не будет импортировать прежний прогресс или инвентарь.
 
 **Важно:** пока не проверено подключение с двух физических ПК. Не открывай сетевой порт на роутере или в Интернет. Для удалённой игры нужен зашифрованный частный VPN, а не публичная сеть. Оба игрока обязаны использовать одинаковую версию мода.
 
@@ -124,7 +124,7 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 ### 1. Prepare the game
 
-- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.45-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
+- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.46-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
 - Make a separate copy of your own game to protect the original and your saves.
 - Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 in that game copy.
 - If you do not have Python installed, install it. Python 3.14 was used for testing.
@@ -204,7 +204,7 @@ Substitute your actual game folder. The report observes completed local map/batt
 
 For the experimental mode, append `--reverse-alpha` to **both** host and guest commands above. Omit it for normal play. The modes cannot be mixed.
 
-Enter the same session password on both PCs (at least 12 characters). Click OK in the loader window. Shared guest progress activates automatically after choosing a character and leaving the introductory area. Players can explore different maps. F8 toggles optional host following; the upper-right indicator shows ON/OFF. F9 remains a manual shared-progress option.
+Enter the same session password on both PCs (at least 12 characters). Click OK in the loader window. In a new game, each player independently enters a name, chooses a class and completes the full original introduction. On the first safe map, the guest can press F9 to enable shared progress; it can also activate automatically on later safe maps. F8 and F9 cannot activate co-op during the introduction. Players can then explore different maps. F8 toggles optional host following, which is off by default; the upper-right indicator shows ON/OFF. Do not select a different class when rejoining an existing session: a mismatched character will not import the previous progress or inventory.
 
 **Important:** a two-physical-PC session has not yet been verified. Do not expose the game port to the Internet or forward it on your router. For remote play use an encrypted private VPN. Both players must use the same mod version.
 

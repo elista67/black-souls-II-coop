@@ -52,6 +52,7 @@ module BS2CoopGuestSlot
   end
   def self.spawn_guest(allow_battle=false)
     return if @guest_id || !peer_ready? || !$game_party || !$game_actors || !$data_actors
+    return unless defined?(BS2Progress) && BS2Progress.class_ready?
     return if !allow_battle && ($game_map.interpreter.running? || $game_message.busy? || $game_player.transfer?)
     return if defined?(BS2CoopGuestInventory) && !BS2CoopGuestInventory.ready?
     leader=$game_party.leader
