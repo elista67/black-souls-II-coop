@@ -4,6 +4,11 @@
 
 ## Русский
 
+### v0.47-alpha
+- Добавлен отряд 70 на карте 37 (событие 8): три экземпляра врага №41. Теперь экспериментальный бой гостя поддерживает восемь проверенных встреч.
+- В двух настоящих клиентах на одном ПК оба игрока применили оригинальный навык №9 по всем живым целям, включая действие гостя после гибели двух противников. Подтверждены победа и отдельная награда по 900 душ каждому без повторной выдачи. Обычные сейвы не изменены.
+- Режим по-прежнему экспериментальный, выключен по умолчанию; полное прохождение и игра с двух физических ПК не проверены.
+
 ### v0.46-alpha
 - Каждый игрок вводит имя, проходит родное вступление и выбирает свой класс самостоятельно. Отдельный выбор внешности не добавлен. Общий прогресс, сумка, персонаж и следование не активируются до конца оригинального вступления, в том числе последней сцены после перехода на Map1.
 - Персонаж гостя синхронизируется прежде его сумки. Несовпадающий персонаж при повторном входе не импортирует прежнюю сумку и прогресс; F8 выключен по умолчанию, ручное F9 на первой спокойной карте сохранено.
@@ -145,6 +150,11 @@
 ---
 
 ## English
+
+### v0.47-alpha
+- Added map 37 (event 8), troop 70: three instances of enemy #41. Experimental guest-started battles now cover eight reviewed encounters.
+- On two real game clients on one PC, both players used original skill #9 against all living enemies, including the guest action after two enemies had died. Verified victory and separate rewards of 900 souls each, without duplicate grants. Ordinary saves were unchanged.
+- The mode remains experimental and off by default; full campaign and physical two-PC play remain unverified.
 
 ### v0.46-alpha
 - Each player independently enters a name, completes the original introduction and chooses a class; no separate appearance picker. Shared progress, bag, character and following remain inactive throughout the original introduction, including the final scene after transfer to Map1.

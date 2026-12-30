@@ -49,8 +49,8 @@ class ReverseMultiEnemyTests(unittest.TestCase):
     def make(self,**changes):
         return Fixture().configure(**changes)
     def test_exact_allowlist_and_retained_solo_fallback(self):
-        self.assertEqual(REVERSE_EVENTS,{(51,13,1),(51,14,1),(37,8,65),(37,8,66),(37,8,67),(37,8,68),(37,8,69)})
-        for args in (dict(troop=65,event=31),dict(event=31),dict(troop=68,tier=2,event=31),dict(troop=69,tier=2,event=31),dict(troop=70,tier=2,event=31),dict(troop=70,tier=2)):
+        self.assertEqual(REVERSE_EVENTS,{(51,13,1),(51,14,1),(37,8,65),(37,8,66),(37,8,67),(37,8,68),(37,8,69),(37,8,70)})
+        for args in (dict(troop=65,event=31),dict(event=31),dict(troop=68,tier=2,event=31),dict(troop=69,tier=2,event=31),dict(troop=70,tier=2,event=31)):
             f=self.make(**args)
             self.assertEqual(f.status()['phase'],'unavailable')
             self.assertEqual(f.s.solo.current()['phase'],'active')

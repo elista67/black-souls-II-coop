@@ -56,7 +56,7 @@ class ReverseTier2SingleTests(unittest.TestCase):
         bad=multi.Fixture()
         with self.assertRaises(CommandError):bad.configure(troop=68,tier=1)
         self.assertIsNone(bad.s.solo.current())
-        for troop,event in ((68,31),(69,31),(70,31),(70,8)):
+        for troop,event in ((68,31),(69,31),(70,31)):
             f=multi.Fixture().configure(troop=troop,tier=2,event=event)
             self.assertEqual(f.status()['phase'],'unavailable')
             self.assertEqual(f.s.solo.current()['phase'],'active')
@@ -85,7 +85,7 @@ class ReverseTier2SingleTests(unittest.TestCase):
         for rel in ('guest/Mods/bs2_coop_reverse_owner/main.rb','host/Mods/bs2_coop_reverse_host_join/main.rb'):
             source=(root/rel).read_text(encoding='utf-8')
             helper=source.split('  def self.reviewed_tier2_troop?(db,troop)\n',1)[1].split('  def self.reviewed_encounter?',1)[0]
-            self.assertIn('return true unless [68,69].include?(troop)',helper)
+            self.assertIn('return true unless [68,69,70].include?(troop)',helper)
             self.assertIn('db.pages.length==1',helper)
             self.assertIn('page.list[0].code==0',helper)
             self.assertIn('page.list[0].parameters==[]',helper)
@@ -94,8 +94,7 @@ class ReverseTier2SingleTests(unittest.TestCase):
             self.assertIn('enemy.note.empty?',helper)
             self.assertIn('[[49,0,5],[222,0,5]]',helper)
             self.assertIn('68=>[41]',source)
-            self.assertIn('69=>[41,41]',source)
-            self.assertNotIn('70=>',source)
+            self.assertIn('69=>[41,41],70=>[41,41,41]',source)
             self.assertIn('db.members.map{|m|[m.enemy_id,m.hidden]}==expected.map{|id|[id,false]}',source)
         preview=(root/'host/Mods/bs2_coop_reverse_preview/main.rb').read_text(encoding='utf-8')
         self.assertIn('BS2CoopReverseHostJoin.reviewed_tier2_troop?($data_troops[troop],troop)',preview)

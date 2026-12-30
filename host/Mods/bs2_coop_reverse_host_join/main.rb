@@ -60,7 +60,7 @@ module BS2CoopReverseHostJoin
   end
   def self.multi_enemy_roster(map,event,troop)
     return nil unless map==37 && event==8
-    {65=>[40],66=>[40,40],67=>[40,40,40],68=>[41],69=>[41,41]}[troop]
+    {65=>[40],66=>[40,40],67=>[40,40,40],68=>[41],69=>[41,41],70=>[41,41,41]}[troop]
   end
   # The singleton tier1 proof reuses the known native turn-0 page shape.
   # Do not let an unreviewed transform/phase or arbitrary AI enter this lane.
@@ -85,7 +85,7 @@ module BS2CoopReverseHostJoin
   # The tier2 candidate only permits the original no-op page and reviewed
   # ordinary enemy action list. No phase/transform or custom event admission.
   def self.reviewed_tier2_troop?(db,troop)
-    return true unless [68,69].include?(troop)
+    return true unless [68,69,70].include?(troop)
     return false unless db && db.pages.length==1
     page=db.pages[0];c=page.condition
     return false unless page.span==0 && page.list.length==1 && page.list[0].code==0 && page.list[0].parameters==[] &&

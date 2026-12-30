@@ -40,7 +40,7 @@ class ReverseCertainHitTests(unittest.TestCase):
                 self.assertTrue(f.obs('action',side='actor',subject=202,item=skill))
     def test_multi_and_partial_dead_roster_native_token(self):
         for skill in (9,):
-            for troop,hp in ((66,[300,300]),(67,[0,300,300]),(69,[300,300]),(69,[0,300])):
+            for troop,hp in ((66,[300,300]),(67,[0,300,300]),(69,[300,300]),(69,[0,300]),(70,[0,300,300])):
                 with self.subTest(skill=skill,troop=troop):
                     f=self.pair(troop);self.stats(f,hp=hp)
                     with self.assertRaises(CommandError):self.open(f,skill,[['skill',skill,[1]]])
