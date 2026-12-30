@@ -28,6 +28,7 @@ module BS2CoopReversePreview
     return nil unless defined?(BS2CoopReverseHostJoin) && BS2CoopReverseHostJoin.reviewed_encounter?(status[:origin][0],status[:event],troop)
     multi=BS2CoopReverseHostJoin.multi_enemy_roster(status[:origin][0],status[:event],troop)
     return nil if multi && ($data_troops[troop].members.map{|m|[m.enemy_id,m.hidden]}!=multi.map{|id|[id,false]} ||
+      !BS2CoopReverseHostJoin.reviewed_tier1_single_troop?($data_troops[troop],troop) ||
       !BS2CoopReverseHostJoin.reviewed_tier2_troop?($data_troops[troop],troop))
     actors=[];enemies=[]
     stats[1].each do |row|

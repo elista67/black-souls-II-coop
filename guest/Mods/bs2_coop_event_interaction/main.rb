@@ -19,6 +19,10 @@ module BS2CoopEventInteraction
     [0,[123,0],[[123,['A',0]]]],[0,[123,0],[[123,['B',0]]]],[0,[123,0],[[123,['C',0]]]],[0,[123,0],[[123,['D',0]]]],
     [0,[128,128,121,0],[[121,[506,506,0]]]]
   ]
+  QUEST_PAGES[[51,95]] = QUEST_PAGES[[51,95]] + [
+    [0,[121,241,250,101,401,401,101,401,102,402,128,0,402,126,0,402,126,0,402,126,0,404,102,402,126,0,402,126,0,404,123,121,0],[[121,[7,7,0]],[123,['A',0]],[121,[7,7,1]]]],
+    [0,[121,241,250,101,401,102,402,0,404,121,0],[[121,[7,7,0]],[121,[7,7,1]]]]
+  ]
   STAGED_NPC_FADE=[[42,[200]],[15,[3]],[42,[150]],[15,[3]],[42,[100]],[15,[3]],[42,[50]],[15,[3]],[42,[0]],[39,[]],[37,[]],[0,[]]]
   STAGED_NPC_REVEAL=[[42,[255]],[40,[]],[0,[]]]
   ALL_KEYS=(RULES.keys+DIALOGUES+TOUCHES+PICKUPS.keys+QUEST_PAGES.keys).uniq
@@ -301,6 +305,240 @@ module BS2CoopEventInteraction
   end
   # Staged quest pages are intentionally stricter than the legacy allowlist:
   # matching codes alone would admit changed route targets or script commands.
+
+  # Exact Map51/e95 choice reward. Original ChoiceEX merges adjacent
+  # menu blocks into ONE six-option window; only its selected native
+  # branch is buffered until the one-shot self switch.
+  # Guest never executes this private native grant path.
+  MAP51_REWARD_EVENT=[51,95]
+  MAP51_REWARD_CHOICES={10=>[128,79],13=>[126,47],16=>[126,18],19=>[126,23],24=>[126,20],27=>[126,49]}
+  MAP51_REWARD_BRANCHES={9=>[10,0],12=>[13,1],15=>[16,2],18=>[19,3],23=>[24,0],26=>[27,1]}
+  MAP51_REWARD_CODES=[121,241,250,101,401,401,101,401,102,402,128,0,402,126,0,402,126,0,402,126,0,404,102,402,126,0,402,126,0,404,123,121,0]
+  MAP51_REMINDER_CODES=[121,241,250,101,401,102,402,0,404,121,0]
+  def self.map51_reward_native_p3?(e)
+    source=e && e.instance_variable_get(:@event)
+    source && source.pages.length>=4 && e.instance_variable_get(:@page).equal?(source.pages[3])
+  rescue StandardError
+    false
+  end
+  def self.map51_reward_stage(e)
+    source=e && e.instance_variable_get(:@event);page=e && e.instance_variable_get(:@page)
+    return nil unless source && source.id==95 && source.pages.length==8 && [source.x,source.y]==[29,59] &&
+      [e.x,e.y]==[29,59] && !e.instance_variable_get(:@erased) && page &&
+      e.instance_variable_get(:@list).equal?(page.list) && e.instance_variable_get(:@trigger)==0
+    expected=[[:s1,107],[:s1,15,:s2,107],[:s1,108],[:s1,109],[:ss,'A'],
+      [:s1,15,:s2,109],[:v,11,1],[:s1,14]]
+    source.pages.each_with_index do |candidate,i|
+      c=candidate.condition
+      return nil unless candidate.trigger==0 && candidate.move_type==0 && !candidate.through &&
+        candidate.priority_type==([2,6,7].include?(i) ? 0 : 1)
+      return nil if c.actor_valid || c.item_valid
+      flags=[]
+      flags+=[:s1,c.switch1_id] if c.switch1_valid
+      flags+=[:s2,c.switch2_id] if c.switch2_valid
+      flags+=[:v,c.variable_id,c.variable_value] if c.variable_valid
+      flags+=[:ss,c.self_switch_ch] if c.self_switch_valid
+      return nil unless flags==expected[i]
+    end
+    stage=if $game_switches[14]
+      7
+    elsif $game_variables[11]>=1
+      6
+    elsif $game_switches[15] && $game_switches[109]
+      5
+    elsif $game_self_switches[[51,95,'A']]
+      4
+    elsif $game_switches[109]
+      3
+    elsif $game_switches[108]
+      2
+    elsif $game_switches[15] && $game_switches[107]
+      1
+    elsif $game_switches[107]
+      0
+    end
+    stage && page.equal?(source.pages[stage]) ? stage : nil
+  rescue StandardError
+    nil
+  end
+  def self.map51_reward_choice?(e,list,trigger,stage)
+    return false unless [3,4].include?(stage) && map51_reward_stage(e)==stage &&
+      trigger==0 && list.equal?(e.instance_variable_get(:@list))
+    reward=stage==3
+    expected=reward ? MAP51_REWARD_CODES : MAP51_REMINDER_CODES
+    indent1=reward ? [10,11,13,14,16,17,19,20,24,25,27,28] : [7]
+    return false unless list.map{|cmd|[cmd.code,cmd.indent]}==
+      expected.each_with_index.map{|code,i|[code,indent1.include?(i) ? 1 : 0]}
+    return false unless list[0].parameters==[7,7,0] &&
+      list[-2].parameters==[7,7,1] && list[-1].parameters==[]
+    audio_ok=[[1,RPG::BGM],[2,RPG::SE]].all? do |i,kind|
+      a=list[i].parameters
+      a.length==1 && a[0].is_a?(kind) && a[0].volume==100 && a[0].pitch==100
+    end
+    return false unless audio_ok
+    # Compare only numeric metadata/presentation shape, never original text.
+    text_ok=list.all? do |cmd|
+      a=cmd.parameters
+      if cmd.code==101
+        a.length==4 && a[0].is_a?(String) && a[1..-1]==[0,0,2]
+      elsif cmd.code==401
+        a.length==1 && a[0].is_a?(String)
+      elsif [0,404].include?(cmd.code)
+        a.empty?
+      else
+        true
+      end
+    end
+    return false unless text_ok
+    menus=reward ? [[8,4,0],[22,2,0]] : [[5,1,3]]
+    menus_ok=menus.all? do |i,n,cancel|
+      a=list[i].parameters
+      a.length==2 && a[0].is_a?(Array) && a[0].length==n &&
+        a[0].all?{|v|v.is_a?(String) && v !~ /\s*(?:if|en)\([^\)]+\)/i} && a[1]==cancel
+    end
+    return false unless menus_ok
+    branches=reward ? [[9,0],[12,1],[15,2],[18,3],[23,0],[26,1]] : [[6,0]]
+    branches_ok=branches.all? do |i,value|
+      a=list[i].parameters
+      menu=reward ? (i<22 ? 8 : 22) : 5
+      a.length==2 && a[0]==value && a[1].is_a?(String) && a[1]==list[menu].parameters[0][value]
+    end
+    return false unless branches_ok
+    return true unless reward
+    return false unless list[30].parameters==['A',0]
+    MAP51_REWARD_CHOICES.all? do |i,row|
+      code,id=row
+      args=[id,0,0,1]
+      args<<false if code==128
+      list[i].code==code && list[i].parameters==args
+    end
+  rescue StandardError
+    false
+  end
+  def self.map51_reward_expected(bag,choices)
+    inventory=BS2CoopGuestInventory
+    result=inventory.canonical(bag)
+    choices.each do |code,id|
+      kind=code==128 ? :armor : :item
+      item=pickup_item(code,id)
+      return nil unless item
+      n=result[kind][id].to_i
+      return nil unless n<$game_party.max_item_number(item)
+      result[kind][id]=n+1
+    end
+    inventory.valid?(result) ? result : nil
+  rescue StandardError
+    nil
+  end
+  def self.map51_reward_plan(e,during_interpreter=false)
+    return nil unless (during_interpreter || safe_map?) && $game_map.map_id==51 &&
+      map51_reward_choice?(e,e.instance_variable_get(:@list),0,3) && peer_near?(51,e)
+    return nil if defined?(BS2CoopSolo) && BS2CoopSolo.host_locked?
+    progress=defined?(BS2Progress) ? BS2Progress.read_state : nil
+    return nil unless progress && progress[:role]==1 && progress[:values]['ss.51.95.A']==false &&
+      !BS2Progress.instance_variable_get(:@disabled) && !BS2Progress.instance_variable_get(:@pending) &&
+      defined?(BS2CoopGuestInventory)
+    inventory=BS2CoopGuestInventory
+    return nil unless inventory.ready? && inventory.instance_variable_get(:@depth)==0 &&
+      !inventory.instance_variable_get(:@pending)
+    state=inventory.read_state
+    old_host=inventory.canonical(inventory.party_bag);old_guest=inventory.canonical(inventory.export)
+    return nil unless state && state[:role]==1 && state[:bag] && state[:bag]==old_guest &&
+      inventory.valid?(old_host) && inventory.valid?(old_guest)
+    # All choices must reference real native items; only selected capacity
+    # is checked at commit. A saturated unselected item must not block a menu.
+    choices=MAP51_REWARD_CHOICES.values
+    return nil unless choices.all?{|code,id|pickup_item(code,id)}
+    {:list=>e.instance_variable_get(:@list),:host=>old_host,:guest=>old_guest,
+      :revision=>state[:revision],:selected=>nil,:choice=>nil,:failed=>false,:committed=>false}
+  rescue StandardError
+    nil
+  end
+  def self.map51_reward_context?
+    # Official portable_session host/guest launch sets these scoped markers;
+    # fail closed even if the first bridge report is missing/stale at startup.
+    return 2 if ENV['BS2_COOP_AUTO_JOIN']=='1'
+    directory=ENV['BS2_COOP_CHECKPOINT_DIR']
+    return 1 if directory && !directory.empty?
+    data=defined?(BS2Progress) ? BS2Progress.read_state : nil
+    @map51_reward_role=data[:role] if data && [1,2].include?(data[:role])
+    @map51_reward_role
+  end
+  def self.map51_reward_guard_start?(e)
+    return false unless $game_map && e && [$game_map.map_id,e.id]==MAP51_REWARD_EVENT &&
+      map51_reward_native_p3?(e)
+    role=map51_reward_context?
+    return false unless role # Preserve untouched native play before any co-op session.
+    if role==2
+      progress=defined?(BS2Progress) ? BS2Progress.read_state : nil
+      status=state
+      return true unless guest_enabled? && progress && progress[:role]==2 && status && status[:role]==2
+      return false # The normal guest request path handles enabled clients.
+    end
+    plan=map51_reward_plan(e)
+    log('MAP51_REWARD_NOT_READY') unless plan
+    !plan
+  rescue StandardError
+    !!role
+  end
+  # Native command402 deletes its matched @branch entry before executing
+  # the selected item command. Capture only that exact matching native
+  # branch before forwarding to the unmodified command402.
+  def self.map51_reward_match_branch(context,index,args,branch)
+    return false unless context && !context[:failed] && !context[:committed]
+    return true if branch.nil? || branch!=args[0] # ordinary unselected branch
+    row=MAP51_REWARD_BRANCHES[index]
+    unless row && row[1]==branch && args.length==2 && args[1].is_a?(String) &&
+      context[:selected].nil?
+      context[:failed]=true
+      return false
+    end
+    context[:selected]=row[0]
+    true
+  end
+  def self.map51_reward_record(context,index,code,args)
+    return false unless context && !context[:failed] && !context[:committed]
+    row=MAP51_REWARD_CHOICES[index]
+    expected=row ? [row[1],0,0,1] : []
+    expected<<false if code==128
+    unless row && context[:selected]==index && context[:choice].nil? && row[0]==code && args==expected
+      context[:failed]=true
+      return false
+    end
+    context[:choice]=row.dup
+    true
+  end
+  def self.map51_reward_commit(context,index,args)
+    return false unless context && !context[:failed] && !context[:committed] &&
+      index==30 && args==['A',0] && context[:choice] &&
+      MAP51_REWARD_CHOICES[context[:selected]]==context[:choice]
+    event=$game_map.events[95] if $game_map && $game_map.map_id==51
+    plan=map51_reward_plan(event,true) if event
+    return false unless plan && plan[:list].equal?(context[:list]) &&
+      plan[:revision]==context[:revision] && plan[:host]==context[:host] && plan[:guest]==context[:guest]
+    inventory=BS2CoopGuestInventory
+    old_host=plan[:host];old_guest=plan[:guest]
+    selected=[context[:choice]]
+    expected_host=map51_reward_expected(old_host,selected)
+    expected_guest=inventory.with_bag{map51_reward_expected(old_guest,selected)}
+    return false unless expected_host && expected_guest
+    begin
+      code,id=context[:choice]
+      $game_party.gain_item(pickup_item(code,id),1,false)
+      inventory.with_bag{$game_party.gain_item(pickup_item(code,id),1,false)}
+      raise 'map51 choice reward mismatch' unless inventory.canonical(inventory.party_bag)==expected_host &&
+        inventory.canonical(inventory.export)==expected_guest
+      $game_self_switches[[51,95,'A']]=true
+      context[:committed]=true
+      log('MAP51_REWARD_COMMITTED',code,id)
+      true
+    rescue StandardError=>e
+      inventory.apply_party(old_host);inventory.import_checkpoint(old_guest)
+      $game_self_switches[[51,95,'A']]=false
+      log('MAP51_REWARD_ROLLBACK',e.class)
+      false
+    end
+  end
   def self.staged_quest_page?(e,map,id,list,trigger)
     return false unless quest_page?(list,map,id,trigger)
     page=e.instance_variable_get(:@page)
@@ -512,6 +750,14 @@ module BS2CoopEventInteraction
     if trigger==0 && !$game_self_switches[[map,id,'A']] && pickup_list?(list,map,id)
       return :pickup
     end
+    if [map,id]==MAP51_REWARD_EVENT
+      stage=map51_reward_stage(e)
+      if [3,4].include?(stage)
+        return nil unless map51_reward_choice?(e,list,trigger,stage)
+        return stage==3 ? :choice_reward : :choice_reminder
+      end
+      return nil if map51_reward_native_p3?(e)
+    end
     if STAGED_QUEST_PAGES.has_key?([map,id])
       return :quest if staged_quest_page?(e,map,id,list,trigger)
     elsif map==1 && id==6
@@ -548,6 +794,7 @@ module BS2CoopEventInteraction
     return nil unless kind
     return nil if kind==:pickup && !pickup_ready?(map,id)
     return nil if kind==:staged_reward && !staged_reward_plan(e)
+    return nil if kind==:choice_reward && !map51_reward_plan(e)
     return nil if e.respond_to?(:starting) && e.starting
     e
   end
@@ -624,6 +871,7 @@ module BS2CoopEventInteraction
     return false unless guest_enabled? && $game_map && event
     m=$game_map.map_id;id=event.id
     return false unless ALL_KEYS.include?([m,id])
+    reviewed=true if [m,id]==MAP51_REWARD_EVENT && map51_reward_native_p3?(event)
     data=state
     return false if data && data[:role]==1
     # Fail closed for this known mixed private/shared event, even if a
@@ -635,6 +883,10 @@ module BS2CoopEventInteraction
     local=event_kind(event,m,id)
     if m==1 && id==6 && local!=:quest
       log('GUEST_MAP1_E6_HOST_ONLY',m,id)
+      return true
+    end
+    if [m,id]==MAP51_REWARD_EVENT && map51_reward_native_p3?(event) && local!=:choice_reward
+      log('GUEST_MAP51_REWARD_STALE')
       return true
     end
     if CONDITIONAL_DIALOGUES.has_key?([m,id]) && !remote && !local
@@ -706,6 +958,7 @@ module BS2CoopEventInteraction
     check_receipt
     d=state
     return unless d
+    @map51_reward_role=d[:role]
     if d[:role]==1
       @staged_reward_host=true
       report_all
@@ -757,6 +1010,7 @@ if defined?(Game_Event) && Game_Event.method_defined?(:start)
     alias_method :bs2_event_interact_orig_start,:start
     def start(*args,&block)
       return if BS2CoopEventInteraction.host_blocks_pickup?(self)
+      return if BS2CoopEventInteraction.map51_reward_guard_start?(self)
       return if BS2CoopEventInteraction.guest_intercepts?(self)
       return if BS2CoopEventInteraction.staged_reward_handle_start(self)
       bs2_event_interact_orig_start(*args,&block)
@@ -785,10 +1039,42 @@ if defined?(Game_Interpreter) && Game_Interpreter.method_defined?(:setup)
     def setup(list,event_id=0,*args,&block)
       result=bs2_pickup_orig_setup(list,event_id,*args,&block)
       @bs2_pickup=nil;@bs2_pickup_done={}
+      @bs2_map51_choice_guard=false;@bs2_map51_choice=nil
+      if [@map_id,@event_id]==BS2CoopEventInteraction::MAP51_REWARD_EVENT && $game_map &&
+        (event=$game_map.events[95]) && BS2CoopEventInteraction.map51_reward_context?
+        source=event.instance_variable_get(:@event)
+        actual_reward_list=source && source.pages.length>=4 && list.equal?(source.pages[3].list)
+        if actual_reward_list || BS2CoopEventInteraction.map51_reward_native_p3?(event)
+          @bs2_map51_choice_guard=true
+          @bs2_map51_choice=BS2CoopEventInteraction.map51_reward_plan(event,true) if
+            BS2CoopEventInteraction.map51_reward_context? == 1 && actual_reward_list &&
+            list.equal?(event.instance_variable_get(:@list))
+        end
+      end
       if BS2CoopEventInteraction.host_pickup?(list,@map_id,@event_id) && BS2CoopEventInteraction.pickup_ready?(@map_id,@event_id)
         @bs2_pickup=BS2CoopEventInteraction::PICKUPS[[@map_id,@event_id]]
       end
       result
+    end
+    if method_defined?(:command_402)
+      alias_method :bs2_map51_orig_402,:command_402
+      def command_402(*args,&block)
+        if @bs2_map51_choice_guard
+          BS2CoopEventInteraction.map51_reward_match_branch(@bs2_map51_choice,@index,@params,@branch && @branch[@indent])
+        end
+        bs2_map51_orig_402(*args,&block)
+      end
+    end
+    if method_defined?(:command_123)
+      alias_method :bs2_map51_orig_123,:command_123
+      def command_123(*args,&block)
+        if @bs2_map51_choice_guard
+          ok=BS2CoopEventInteraction.map51_reward_commit(@bs2_map51_choice,@index,@params)
+          BS2CoopEventInteraction.log('MAP51_REWARD_ABORTED') unless ok
+          return true
+        end
+        bs2_map51_orig_123(*args,&block)
+      end
     end
     [126,127,128].each do |code|
       method=("command_"+code.to_s).to_sym
@@ -796,6 +1082,10 @@ if defined?(Game_Interpreter) && Game_Interpreter.method_defined?(:setup)
         original=("bs2_pickup_orig_"+code.to_s).to_sym
         alias_method original,method
         define_method(method) do |*args,&block|
+          if @bs2_map51_choice_guard
+            BS2CoopEventInteraction.map51_reward_record(@bs2_map51_choice,@index,code,@params)
+            return true
+          end
           result=send(original,*args,&block)
           row=@bs2_pickup && @index>=1 ? @bs2_pickup[@index-1] : nil
           if row && row[0]==code && !@bs2_pickup_done[@index]

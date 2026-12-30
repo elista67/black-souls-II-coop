@@ -4,6 +4,13 @@
 
 ## Русский
 
+### v0.45-alpha
+- В v0.45 добавлены два проверенных отряда на карте 37 (событие 8): 65 и 69. Совместное вступление хоста в бой гостя теперь проверено для семи конкретных встреч. Отряд 70 остаётся отдельным боем гостя.
+- На карте 51 (событие 95) оба игрока видят исходное меню из шести вариантов. Хост выбирает одну награду, которую получают оба ровно один раз. При потере связи до подтверждения выдача блокируется.
+- Если гость отключился после синхронизации, хост может продолжить игру и нажать F5 в безопасном состоянии при выключенном автосохранении. Игра гостя должна быть подключена повторно к тому же работающему сеансу; незавершённый бой не восстанавливается автоматически.
+- Проверены F5 после сюжетной награды, восстановление мира, позиции хоста и раздельных сумок/состояний персонажей с заново запущенным гостем, без повторной выдачи. Старое проверенное кооп-сохранение из 89 ключей также загружается; позиция гостя не сохраняется.
+- Полное прохождение, новые классы, дополнительные игроки и игра с двух физических ПК не подтверждены.
+
 ### v0.44-alpha
 - В v0.44 в экспериментальном бою гостя добавлены отряд 68 на карте 37 (событие 8) и навык №9: гарантированное попадание по всем живым противникам без расхода MP/TP. Проверена нативная победа, по 300 душ каждому.
 - Запуск и обновление одной копии игры теперь блокируются, если эта копия уже открыта или занята другой операцией. При остановке сетевого моста игра не закрывается автоматически.
@@ -133,6 +140,13 @@
 ---
 
 ## English
+
+### v0.45-alpha
+- v0.45 adds reviewed troops 65 and 69 on map 37 (event 8). Guest-started shared battles now cover seven exact encounters; troop 70 remains an independent guest fight.
+- Map 51 (event 95): both players see the original six-option menu. The host chooses one reward, granted exactly once to both. Disconnecting before confirmation blocks the grant.
+- After a synchronized guest disconnects, the host can continue playing and press F5 in a safe state with autosave off. Rejoin is verified against the same still-running session; unfinished battles are not automatically recovered.
+- Verified F5 after the story reward, restoring world, host position and each player's bag/character state with a freshly launched guest, without regranting the reward. A reviewed legacy 89-key co-op checkpoint also loads; guest position is not persisted.
+- Full campaign, extra players, new classes and physical two-PC play remain unverified.
 
 ### v0.44-alpha
 - v0.44 adds troop 68 on map 37 (event 8) and native skill #9 in experimental guest-started battles: certain-hit, all living enemies, no MP/TP cost. Native victory verified, 300 souls per player.

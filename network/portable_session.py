@@ -14,7 +14,7 @@ from process_guard import guard_game,guard_operation
 from protocol import MAX_FRAME
 from connection_errors import ConnectionFailure, bind_error_code
 from server import Session
-BUILD_TAG=b'BS2-coop-v0.44-alpha'
+BUILD_TAG=b'BS2-coop-v0.45-alpha'
 REVERSE_BUILD_TAG=b':reverse-alpha-checkpoint-v1'
 # Explicit private experiment only; ordinary launch stays unchanged.
 REVERSE_ENV=('JOIN','ACTION','PARITY','ESCAPE','DEATH','PARTIAL','OWNER_ESCAPE',
@@ -82,7 +82,7 @@ def prepare(folder,work,role,reverse_alpha=False):
                  'reverse-result-host.tsv','reverse-result-guest.tsv','reverse-parity.tsv',
                  'reverse-escape-result.tsv','reverse-partial.tsv','reverse-partial-reward.tsv',
                  'reverse-owner.tsv','reverse-owner-terminal.tsv','reverse-current-bag.tsv',
-                 'reverse-item-status.tsv','checkpoint-writer.tsv','checkpoint-result.tsv','checkpoint-idle.tsv','checkpoint-autosave.tsv','checkpoint-monitor.tsv'):
+                 'reverse-item-status.tsv','checkpoint-writer.tsv','checkpoint-result.tsv','checkpoint-idle.tsv','checkpoint-autosave.tsv','checkpoint-monitor.tsv','checkpoint-solo-ready.tsv'):
         write_atomic(ipc/name,'')
     profile=work/'profile';temp=work/'temp'
     appdata=profile/'AppData'/'Roaming';local=profile/'AppData'/'Local'
@@ -121,7 +121,7 @@ async def _host(args,password):
     s=Session(password,progress_rules=STORY_RULES,event_rules=ALL_EVENT_RULES,build_id=build,
               reverse_parity=reverse_alpha,reverse_partial_death=reverse_alpha,
               reverse_owner_escape=reverse_alpha,reverse_strict_skill=reverse_alpha,
-              reverse_item1=reverse_alpha,reverse_owner_terminal=reverse_alpha,reverse_enabled=reverse_alpha,autosave_enabled=autosave)
+              reverse_item1=reverse_alpha,reverse_owner_terminal=reverse_alpha,reverse_enabled=reverse_alpha,autosave_enabled=autosave,solo_checkpoint_enabled=not autosave)
     env['BS2_COOP_CHECKPOINT_DIR']=str(repo.root)
     if autosave:
         env['BS2_COOP_IDLE_REPORTING']='1'
@@ -147,7 +147,7 @@ async def _host(args,password):
     try:
         # Reserve host slot locally before exposing the private-network listener.
         ready=asyncio.Event()
-        task=asyncio.create_task(run_bridge('127.0.0.1',port,args.name,ipc,password=password,ready=ready,progress_enabled=True,event_enabled=True,checkpoint_repo=repo,build_id=build,resume_token_file=work/'host-token.txt',bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True,checkpoint_commit=s.commit_local_checkpoint if reverse_alpha or autosave else None,checkpoint_idle_reporting=autosave,autosave_enabled=autosave,expected_slot=1,**reverse_bridge_options(reverse_alpha)))
+        task=asyncio.create_task(run_bridge('127.0.0.1',port,args.name,ipc,password=password,ready=ready,progress_enabled=True,event_enabled=True,checkpoint_repo=repo,build_id=build,resume_token_file=work/'host-token.txt',bag_enabled=True,dialogue_enabled=True,character_enabled=True,solo_enabled=True,checkpoint_commit=s.commit_local_checkpoint,checkpoint_idle_reporting=autosave,autosave_enabled=autosave,expected_slot=1,solo_checkpoint_enabled=not autosave,**reverse_bridge_options(reverse_alpha)))
         await asyncio.wait_for(ready.wait(),5)
         if str(addr)!='127.0.0.1':
             try:

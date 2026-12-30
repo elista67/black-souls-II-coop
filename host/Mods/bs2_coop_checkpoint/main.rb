@@ -54,6 +54,17 @@ module BS2CoopCheckpoint
   rescue StandardError
     nil
   end
+  # Only manual F5, and only a fresh local bridge witness. The server
+  # rechecks every lock and the complete guest/world state before commit.
+  def self.solo_save_ready?
+    return false if ENV['BS2_COOP_AUTOSAVE']=='1'
+    return false unless writer_idle? && defined?(BS2CoopProbe) && BS2CoopProbe.checkpoint_idle?(true)
+    p=File.join(File.dirname(ROOT),'bs2_coop_probe','checkpoint-solo-ready.tsv')
+    age=Time.now-File.mtime(p)
+    age>=0 && age<=1.5 && File.open(p,'rb'){|f|f.read(64)}=="BS2SOLOCHECKPOINT1\tready\n"
+  rescue StandardError
+    false
+  end
   def self.save
     return nil if (defined?(BS2CoopReversePreview) && BS2CoopReversePreview.active?) || (defined?(BS2CoopReverseHostJoin) && BS2CoopReverseHostJoin.busy?)
     return nil if defined?(BS2CoopHostDeath) && BS2CoopHostDeath.busy?
@@ -67,7 +78,8 @@ module BS2CoopCheckpoint
       return nil if d && d[:intent]
     end
     state=BS2Progress.read_state
-    return nil unless state && state[:role]==1 && BS2CoopGuestSlot.peer_ready?
+    return nil unless state && state[:role]==1
+    return nil unless BS2CoopGuestSlot.peer_ready? || solo_save_ready?
     bag=defined?(BS2CoopGuestInventory) ? BS2CoopGuestInventory.export : nil
     if defined?(BS2CoopGuestInventory) && !bag
       log('CHECKPOINT_WAIT_GUEST_BAG')
@@ -213,9 +225,10 @@ module BS2CoopCheckpoint
     current=BS2Progress::RULES.keys.sort
     pickup_schema=current-BS2Progress::QUEST_KEYS
     legacy=pickup_schema.reject{|k|k.end_with?('.A') && BS2CoopEventInteraction::PICKUPS.has_key?(BS2Progress::RULES[k][0,2])}
-    pre_reward=current-BS2Progress::STAGED_REWARD_KEYS
+    pre_choice_reward=current-BS2Progress::CHOICE_REWARD_KEYS
+    pre_reward=pre_choice_reward-BS2Progress::STAGED_REWARD_KEYS
     pre_map101=pre_reward-BS2Progress::MAP101_QUEST_KEYS
-    return false unless [current,pre_reward,pre_map101,pre_map101-BS2Progress::STAGED_QUEST_KEYS,pickup_schema,legacy].include?(values.keys.sort)
+    return false unless [current,pre_choice_reward,pre_reward,pre_map101,pre_map101-BS2Progress::STAGED_QUEST_KEYS,pickup_schema,legacy].include?(values.keys.sort)
     $data_actors[id]=definition
     DataManager.extract_save_contents(data[:contents])
     actor=$game_actors[id]

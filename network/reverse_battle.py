@@ -15,7 +15,8 @@ from protocol import integer,MAX_FRAME
 
 # This narrow multi-enemy scope was inspected against the local native game data.
 # Multiple members may share an enemy database ID; index is the identity.
-REVERSE_MULTI_ENEMY_TROOPS={(37,8,66):(40,40),(37,8,67):(40,40,40),(37,8,68):(41,)}
+REVERSE_MULTI_ENEMY_TROOPS={(37,8,65):(40,),(37,8,66):(40,40),(37,8,67):(40,40,40),
+                            (37,8,68):(41,),(37,8,69):(41,41)}
 REVERSE_EVENTS=frozenset(((51,13,1),(51,14,1))) | frozenset(REVERSE_MULTI_ENEMY_TROOPS)
 OFFER_TTL=15.0
 OWNER_TRANSITION_TTL=15.0

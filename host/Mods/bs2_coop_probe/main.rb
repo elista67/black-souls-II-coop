@@ -33,11 +33,12 @@ module BS2CoopProbe
   rescue StandardError
     false
   end
-  def self.checkpoint_idle?
+  def self.checkpoint_idle?(allow_missing_peer=false)
     return false unless checkpoint_local_idle?
     return false if $game_map.events.values.any?{|event|event.starting}
     s=BS2Progress.read_state
     return false unless s && [1,2].include?(s[:role])
+    return false if allow_missing_peer && s[:role]!=1
     return false unless defined?(BS2CoopSolo)
     solo=BS2CoopSolo.state
     return false unless solo && solo[:role]==s[:role] && solo[:phase]=='idle'
@@ -58,7 +59,7 @@ module BS2CoopProbe
     bag=BS2CoopGuestInventory.read_state;character=BS2CoopGuestCharacter.read_state
     return false unless bag && character && bag[:role]==s[:role] && character[:role]==s[:role] && bag[:bag] && character[:character] && character[:character][:hp]>0 && !character[:equip_request]
     if s[:role]==1
-      return false unless defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id && BS2CoopGuestSlot.peer_ready?
+      return false unless defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id && (BS2CoopGuestSlot.peer_ready? || allow_missing_peer)
       raw_bag=BS2CoopGuestInventory.export
       return false unless raw_bag && BS2CoopGuestInventory.canonical(raw_bag)==bag[:bag] && BS2CoopGuestCharacter.export==character[:character]
     else

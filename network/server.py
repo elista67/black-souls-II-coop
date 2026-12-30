@@ -40,7 +40,7 @@ class Player:
     position_confirmed: bool = True
 
 class Session:
-    def __init__(self, password='', save_path=None, progress_rules=None, progress_path=None, event_rules=(), build_id=None, reverse_parity=False, reverse_partial_death=False, reverse_owner_escape=False,reverse_strict_skill=False,reverse_item1=False,reverse_owner_terminal=False,reverse_enabled=False,autosave_enabled=False):
+    def __init__(self, password='', save_path=None, progress_rules=None, progress_path=None, event_rules=(), build_id=None, reverse_parity=False, reverse_partial_death=False, reverse_owner_escape=False,reverse_strict_skill=False,reverse_item1=False,reverse_owner_terminal=False,reverse_enabled=False,autosave_enabled=False,solo_checkpoint_enabled=False):
         reverse_flags=(reverse_enabled,reverse_parity,reverse_partial_death,reverse_owner_escape,
                        reverse_strict_skill,reverse_item1,reverse_owner_terminal)
         if any(type(v) is not bool for v in reverse_flags):raise ValueError('reverse flags must be booleans')
@@ -48,6 +48,8 @@ class Session:
         self.reverse_enabled=reverse_enabled
         if type(autosave_enabled) is not bool:raise ValueError("autosave must be boolean")
         self.autosave_enabled=autosave_enabled
+        if type(solo_checkpoint_enabled) is not bool:raise ValueError("solo checkpoint must be boolean")
+        self.solo_checkpoint_enabled=solo_checkpoint_enabled
         self.native_idle=NativeIdle()
         self.password = password
         if build_id is not None and (not isinstance(build_id,str) or not re.fullmatch(r"[a-f0-9]{64}",build_id)):
@@ -70,13 +72,29 @@ class Session:
         self.battle_input = BattleInputQueue()
         self.map_signals=MapSignals()
 
-    def checkpoint_session_idle(self):
+    def checkpoint_resources_idle(self):
         self.reverse.sync(self)
-        return (self.online()=={1,2} and not self.solo.locked() and not self.reverse.host_locked(self) and
+        return (not self.solo.locked() and not self.reverse.host_locked(self) and
                 not self.reverse.settlement_locked(self) and self.observed_battle.state!='active' and
                 not (self.battle is not None and self.battle.status=='active') and
                 self.event_intents.snapshot() is None and self.dialogue.value is None and
                 self.guest_character.snapshot()['equip_request'] is None and self.battle_input.pending is None)
+
+    def checkpoint_session_idle(self):
+        # The solo-enabled launcher must not let a stale offline witness
+        # cross over into a two-online commit while the guest resumes but
+        # has not yet published a fresh, advancing native position.
+        return (self.online()=={1,2} and
+                (not self.solo_checkpoint_enabled or set(self.confirmed_positions())=={1,2}) and
+                self.checkpoint_resources_idle())
+
+    def checkpoint_solo_ready(self):
+        # A manual checkpoint may retain a disconnected guest's confirmed
+        # state, never initialize a new guest or bypass an unresolved lease.
+        return bool(self.solo_checkpoint_enabled and not self.autosave_enabled and
+                    self.online()=={1} and 2 in self.players and set(self.confirmed_positions())=={1} and
+                    self.guest_bag.bag is not None and self.guest_character.value is not None and
+                    self.guest_character.value['hp']>0 and self.checkpoint_resources_idle())
 
     def autosave_ready(self):
         return bool(self.autosave_enabled and self.native_idle.ready() and self.checkpoint_session_idle() and
@@ -86,7 +104,7 @@ class Session:
     async def commit_local_checkpoint(self,repo,generation):
         # Local host bridge only: validate and commit under the command lock.
         async with self.lock:
-            if not (self.autosave_ready() if self.autosave_enabled else self.checkpoint_session_idle()):
+            if not (self.autosave_ready() if self.autosave_enabled else (self.checkpoint_session_idle() or self.checkpoint_solo_ready())):
                 raise ValueError('checkpoint session not idle')
             if repo.rules!=self.progress.rules:raise ValueError('checkpoint repository schema differs from session')
             # The local host stages the complete allowlisted snapshot. Live
@@ -245,6 +263,9 @@ class Session:
         if msg['type']=='checkpoint_monitor':
             if slot not in (1,2) or set(msg)!={'type','request_id'}:raise CommandError('invalid checkpoint monitor query')
             return {'type':'checkpoint_monitor','enabled':self.autosave_enabled}
+        if msg['type']=='checkpoint_solo_ready':
+            if slot!=1 or set(msg)!={'type','request_id'}:raise CommandError('invalid solo checkpoint query')
+            return {'type':'checkpoint_solo_ready','ready':self.checkpoint_solo_ready()}
         if msg['type']=='checkpoint_ready':
             if slot!=1 or set(msg)!={'type','request_id'}:raise CommandError('invalid checkpoint readiness query')
             return {'type':'checkpoint_ready','ready':self.autosave_ready()}
@@ -427,7 +448,7 @@ class Session:
                             raise ProtocolError('invalid request ID')
                         try:
                             if msg['type'] in REVERSE_COMMANDS and request is None:raise CommandError('reverse command needs request ID')
-                            if msg['type'] in REVERSE_QUERIES or msg['type'] in ('world_info','world_page','world_delta','event_status','battle_options','guest_bag_status','dialogue_status','guest_character_status','solo_status','signal_status','checkpoint_monitor','checkpoint_ready'):
+                            if msg['type'] in REVERSE_QUERIES or msg['type'] in ('world_info','world_page','world_delta','event_status','battle_options','guest_bag_status','dialogue_status','guest_character_status','solo_status','signal_status','checkpoint_monitor','checkpoint_ready','checkpoint_solo_ready'):
                                 if request is None:raise CommandError('world query needs request ID')
                                 response=self.world_query(msg,player.slot)
                                 await send(writer,dict(response,request_id=request))

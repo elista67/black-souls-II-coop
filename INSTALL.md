@@ -6,7 +6,7 @@
 
 ### 1. Подготовь игру
 
-- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.44-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
+- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.45-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
 - Сделай отдельную копию своей игры, чтобы оригинал и сохранения остались нетронутыми.
 - Установи [загрузчик модов Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 в эту копию игры.
 - Если на компьютере нет Python, установи его. Для тестов использовался Python 3.14.
@@ -96,7 +96,12 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 Если бой начинает хост и гость стоит на расстоянии до 5 клеток, гость автоматически вступает в бой. Если дальше — остаётся на карте. Подойди к метке `BATTLE`, чтобы присоединиться к уже начатому сражению. Для побега используй обычную команду Escape на своём ходу. После побега можно вернуться, сначала отойдя за пределы радиуса: после этого подойди обратно. Если другой игрок всё ещё выбирает действие, вступление дождётся безопасной границы хода. На разных картах можно одновременно сражаться отдельно: гость поддерживает 32 проверенных боевых события. После боя гостя дождись завершения боя хоста, чтобы зафиксировать результат. Побег не выдаёт награду; при поражении гостя выполняется оригинальный сценарий гибели и возрождения (при несовместимом сценарии — безопасный возврат с 1 HP). На одной карте игроки могут начать отдельные бои с разными врагами в любом порядке, если находятся дальше 5 клеток друг от друга. Метка `GUEST BATTLE` показывает отдельный бой гостя. В обычном режиме хост в самостоятельный бой гостя не вступает. В совместном бою погибший игрок наблюдает без команд, пока другой сражается. Raise восстанавливает участие; если напарник побеждает без воскрешения, погибший возрождается у своего костра и теряет души. При сбое синхронизации гостя мод удерживает восстановление до подтверждения. При общей гибели в проверенных боевых событиях каждый игрок проходит собственное возрождение. Окно можно свернуть: в тестах бой и синхронизация продолжались.
 
-**Экспериментальный режим (у обоих включён):** в пяти проверенных встречах: карта 51 (события 13/14, отряд 1) и карта 37 (событие 8, отряды 66/67/68) гость начинает бой, а хост подходит на расстояние до пяти клеток от маркера боя. Вступление ждёт безопасной границы хода. Пока поддерживаются атака/защита, навыки №9/14/15/25/28/30/33/34 и предмет №1, а не все команды игры; раздельный побег экспериментален. Победа в таком бою и раздельный побег подтверждены в реальных клиентах. Вне этих пяти проверенных встреч хост не может вступить в отдельный бой гостя; непроверенные отряды 69/70 карты 37 остаются отдельными боями. Автоматическое продолжение незавершённого боя после обрыва связи не подтверждено.
+**Экспериментальный режим (у обоих включён):** в семи проверенных встречах: карта 51 (события 13/14, отряд 1) и карта 37 (событие 8, отряды 65/66/67/68/69) гость начинает бой, а хост подходит на расстояние до пяти клеток от маркера боя. Вступление ждёт безопасной границы хода. Пока поддерживаются атака/защита, навыки №9/14/15/25/28/30/33/34 и предмет №1, а не все команды игры; раздельный побег экспериментален. Победа в таком бою и раздельный побег подтверждены в реальных клиентах. Вне этих семи проверенных встреч хост не может вступить в отдельный бой гостя; непроверенный отряд 70 карты 37 остаётся отдельным боем. Автоматическое продолжение незавершённого боя после обрыва связи не подтверждено.
+
+- На карте 51 (событие 95) оба игрока видят исходное меню из шести вариантов. Хост выбирает одну награду, которую получают оба ровно один раз. При потере связи до подтверждения выдача блокируется.
+- Если гость отключился после синхронизации, хост может продолжить игру и нажать F5 в безопасном состоянии при выключенном автосохранении. Игра гостя должна быть подключена повторно к тому же работающему сеансу; незавершённый бой не восстанавливается автоматически.
+- Проверены F5 после сюжетной награды, восстановление мира, позиции хоста и раздельных сумок/состояний персонажей с заново запущенным гостем, без повторной выдачи. Старое проверенное кооп-сохранение из 89 ключей также загружается; позиция гостя не сохраняется.
+
 
 В v0.44 в экспериментальном бою гостя добавлены отряд 68 на карте 37 (событие 8) и навык №9: гарантированное попадание по всем живым противникам без расхода MP/TP. Проверена нативная победа, по 300 душ каждому.
 
@@ -119,7 +124,7 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 ### 1. Prepare the game
 
-- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.44-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
+- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.45-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
 - Make a separate copy of your own game to protect the original and your saves.
 - Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 in that game copy.
 - If you do not have Python installed, install it. Python 3.14 was used for testing.
@@ -209,7 +214,12 @@ Enter the same session password on both PCs (at least 12 characters). Click OK i
 
 If the host starts a fight and the guest is within 5 tiles, the guest joins automatically. If farther away, they remain on the map. Approach the `BATTLE` marker to join an ongoing fight. Use Escape on your own turn to flee. To rejoin after fleeing, first leave the battle radius and then return. If the other player is choosing an action, joining waits for a safe point. On different maps the players can fight separately (32 reviewed guest battle events). The guest result is finalized when the host finishes its fight. Escape awards no loot; the guest defeat runs the original death and respawn sequence (safe 1 HP fallback if the sequence is incompatible). On the same map separated players can start different fights in either order (more than five tiles apart). The `GUEST BATTLE` marker identifies the independent guest fight. In normal mode the host cannot join a guest-owned fight. In a shared fight, a dead player spectates without commands while the other continues. Raise restores participation; if the partner wins without revival, the dead player respawns at their bonfire and loses souls. A guest sync failure holds recovery until confirmed. When both players are defeated in a reviewed encounter, each runs their own native respawn sequence. Both clients were tested continuing combat and sync while minimized.
 
-**Experimental mode (enabled by both):** in five reviewed encounters: map 51 (events 13/14, troop 1) and map 37 (event 8, troops 66/67/68), the guest starts fighting and the host approaches within five tiles of the battle marker. Joining waits for a safe turn boundary. Supported inputs are attack/guard, skills #9/14/15/25/28/30/33/34 and item #1, not every game command; individual escape is experimental. Victory in a guest-started shared fight and individual escape were verified in real game clients. Outside these five reviewed encounters, the host cannot join an independent guest fight; map 37 troops 69/70 remain independent. Automatically continuing an unfinished fight after a connection loss is not verified.
+**Experimental mode (enabled by both):** in seven reviewed encounters: map 51 (events 13/14, troop 1) and map 37 (event 8, troops 65/66/67/68/69), the guest starts fighting and the host approaches within five tiles of the battle marker. Joining waits for a safe turn boundary. Supported inputs are attack/guard, skills #9/14/15/25/28/30/33/34 and item #1, not every game command; individual escape is experimental. Victory in a guest-started shared fight and individual escape were verified in real game clients. Outside these seven reviewed encounters, the host cannot join an independent guest fight; map 37 troop 70 remains independent. Automatically continuing an unfinished fight after a connection loss is not verified.
+
+- Map 51 (event 95): both players see the original six-option menu. The host chooses one reward, granted exactly once to both. Disconnecting before confirmation blocks the grant.
+- After a synchronized guest disconnects, the host can continue playing and press F5 in a safe state with autosave off. Rejoin is verified against the same still-running session; unfinished battles are not automatically recovered.
+- Verified F5 after the story reward, restoring world, host position and each player's bag/character state with a freshly launched guest, without regranting the reward. A reviewed legacy 89-key co-op checkpoint also loads; guest position is not persisted.
+
 
 v0.44 adds troop 68 on map 37 (event 8) and native skill #9 in experimental guest-started battles: certain-hit, all living enemies, no MP/TP cost. Native victory verified, 300 souls per player.
 

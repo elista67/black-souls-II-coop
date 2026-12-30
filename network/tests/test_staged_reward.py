@@ -7,7 +7,7 @@ from server import Session
 from quest_rules import STAGED_REWARD_EVENT,STAGED_REWARD_PAGES,STAGED_REWARD_ITEMS,QUEST_EVENTS
 from pickup_rules import PICKUP_EVENTS
 from story_event_rules import ALL_EVENT_RULES
-from story_progress_rules import STORY_RULES,PRE_STAGED_REWARD_STORY_RULES,STAGED_REWARD_RULES
+from story_progress_rules import STORY_RULES,PRE_STAGED_REWARD_STORY_RULES,STAGED_REWARD_RULES,PRE_CHOICE_REWARD_STORY_RULES
 from checkpoint_repo import CheckpointRepository,CheckpointError
 from world_progress_store import ProgressStore
 
@@ -18,7 +18,7 @@ class StagedRewardRules(unittest.TestCase):
         self.assertNotIn(STAGED_REWARD_EVENT,PICKUP_EVENTS)
         self.assertEqual(STAGED_REWARD_ITEMS,((87,1),(88,1)))
         self.assertEqual(STAGED_REWARD_RULES,{**{f'ss.101.16.{ch}':'bool' for ch in 'ABCD'},'s.506':'bool'})
-        self.assertEqual(set(STORY_RULES)-set(PRE_STAGED_REWARD_STORY_RULES),set(STAGED_REWARD_RULES))
+        self.assertEqual(set(PRE_CHOICE_REWARD_STORY_RULES)-set(PRE_STAGED_REWARD_STORY_RULES),set(STAGED_REWARD_RULES))
         self.assertEqual(STAGED_REWARD_PAGES[:4],[(0,[123,0],[(123,[ch,0])]) for ch in 'ABCD'])
         self.assertEqual(STAGED_REWARD_PAGES[4],(0,[128,128,121,0],[(121,[506,506,0])]))
     def test_partial_migrated_schema_rejected(self):

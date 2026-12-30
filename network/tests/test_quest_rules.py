@@ -2,16 +2,16 @@ import unittest,tempfile
 from pathlib import Path
 from quest_rules import QUEST_EVENTS,QUEST_PAGES
 from story_event_rules import ALL_EVENT_RULES
-from story_progress_rules import STORY_RULES,PICKUP_STORY_RULES,LEGACY_STORY_RULES,PRE_NPC_STORY_RULES,STAGED_QUEST_RULES,PRE_MAP101_STORY_RULES,MAP101_STORY_RULES,PRE_STAGED_REWARD_STORY_RULES,STAGED_REWARD_RULES
+from story_progress_rules import STORY_RULES,PICKUP_STORY_RULES,LEGACY_STORY_RULES,PRE_NPC_STORY_RULES,STAGED_QUEST_RULES,PRE_MAP101_STORY_RULES,MAP101_STORY_RULES,PRE_STAGED_REWARD_STORY_RULES,STAGED_REWARD_RULES,PRE_CHOICE_REWARD_STORY_RULES,CHOICE_REWARD_RULES
 from checkpoint_repo import CheckpointRepository,CheckpointError
 from world_progress_store import ProgressStore
 from progress_ipc import encode_progress,read_patch
 class QuestRuleTests(unittest.TestCase):
     def test_numeric_story_value_and_reviewed_pages(self):
-        self.assertEqual(len(STORY_RULES),89)
+        self.assertEqual(len(STORY_RULES),90)
         self.assertEqual(STORY_RULES['v.11'],'int')
         self.assertTrue(QUEST_EVENTS<=ALL_EVENT_RULES)
-        self.assertEqual(sum(map(len,QUEST_PAGES.values())),16)
+        self.assertEqual(sum(map(len,QUEST_PAGES.values())),18)
         self.assertIn('V\tv.11\t3',encode_progress('online',1,1,{'v.11':3}))
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/'patch.tsv';path.write_text('quest\t0\nv.11\t3\n')
@@ -30,10 +30,11 @@ class QuestRuleTests(unittest.TestCase):
         self.assertEqual(STAGED_QUEST_RULES,{'s.108':'bool','s.109':'bool'})
         self.assertEqual(set(PRE_MAP101_STORY_RULES)-set(PRE_NPC_STORY_RULES),set(STAGED_QUEST_RULES))
         self.assertNotIn('s.7',STORY_RULES)
-        self.assertNotIn('ss.51.95.A',STORY_RULES)
+        self.assertEqual(CHOICE_REWARD_RULES,{'ss.51.95.A':'bool'})
+        self.assertNotIn('ss.51.95.A',PRE_CHOICE_REWARD_STORY_RULES)
         for personal_key in ('s.598','s.173','v.68','v.83'):self.assertNotIn(personal_key,STORY_RULES)
         for event,flag,trigger in [(95,108,0),(96,109,1),(97,109,1)]:
-            pages=QUEST_PAGES[(51,event)]
+            pages=QUEST_PAGES[(51,event)][:1] if event==95 else QUEST_PAGES[(51,event)]
             self.assertEqual(len(pages),1)
             t,codes,flags=pages[0]
             self.assertEqual(t,trigger)

@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'network'))
 from portable_session import game_fingerprint
 from process_guard import guard_operation
-VERSION='0.44-alpha'
+VERSION='0.45-alpha'
 NAME=re.compile(r'bs2_coop_[a-z_]+\Z')
 
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()

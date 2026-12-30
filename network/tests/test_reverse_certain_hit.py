@@ -12,7 +12,7 @@ class ReverseCertainHitTests(unittest.TestCase):
         if troop is None:
             f=base.ReverseBattleTests();f.setUp();f.s.reverse.strict_skill_enabled=True
         else:
-            f=multi.Fixture().configure(troop=troop,tier=2 if troop==68 else 1)
+            f=multi.Fixture().configure(troop=troop,tier=2 if troop in (68,69,70) else 1)
         f.hfidelity['skills']=[1,2,8,9,14,25,28,30,58,61,62,99]
         f.hfidelity['learned']=[8,9,14,25,28,30,58,61,62,99] if learned else [8,14,25,28,30,58,62,99]
         f.joined();self.stats(f)
@@ -40,7 +40,7 @@ class ReverseCertainHitTests(unittest.TestCase):
                 self.assertTrue(f.obs('action',side='actor',subject=202,item=skill))
     def test_multi_and_partial_dead_roster_native_token(self):
         for skill in (9,):
-            for troop,hp in ((66,[300,300]),(67,[0,300,300])):
+            for troop,hp in ((66,[300,300]),(67,[0,300,300]),(69,[300,300]),(69,[0,300])):
                 with self.subTest(skill=skill,troop=troop):
                     f=self.pair(troop);self.stats(f,hp=hp)
                     with self.assertRaises(CommandError):self.open(f,skill,[['skill',skill,[1]]])

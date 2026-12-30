@@ -60,12 +60,32 @@ module BS2CoopReverseHostJoin
   end
   def self.multi_enemy_roster(map,event,troop)
     return nil unless map==37 && event==8
-    {66=>[40,40],67=>[40,40,40],68=>[41]}[troop]
+    {65=>[40],66=>[40,40],67=>[40,40,40],68=>[41],69=>[41,41]}[troop]
+  end
+  # The singleton tier1 proof reuses the known native turn-0 page shape.
+  # Do not let an unreviewed transform/phase or arbitrary AI enter this lane.
+  def self.reviewed_tier1_single_troop?(db,troop)
+    return true unless troop==65
+    return false unless db && db.pages.length==1
+    page=db.pages[0];c=page.condition;list=page.list
+    return false unless page.span==0 && c && c.turn_valid && c.turn_a==0 && c.turn_b==0 &&
+      ![c.turn_ending,c.enemy_valid,c.actor_valid,c.switch_valid].any? &&
+      list.map{|cmd|cmd.code}==[111,101,401,117,337,230,331,121,0,411,0,412,0] &&
+      list.map{|cmd|cmd.indent}==[0,1,1,1,1,1,1,1,1,0,1,0,0] &&
+      list[0].parameters==[0,6,0] && list[1].parameters.length==4 && list[1].parameters[1,3]==[0,1,2] &&
+      list[2].parameters.length==1 && list[3].parameters==[50] && list[4].parameters==[0,218] &&
+      list[5].parameters==[15] && list[6].parameters==[0,1,1,13,true] && list[7].parameters==[6,6,1] &&
+      list[8,5].all?{|cmd|cmd.parameters.empty?}
+    enemy=$data_enemies[40]
+    enemy && enemy.params==[300,400,40,50,110,50,60,8] && enemy.note.empty? &&
+      enemy.actions.map{|a|[a.skill_id,a.condition_type,a.rating]}==[[49,0,5],[222,0,5]]
+  rescue StandardError
+    false
   end
   # The tier2 candidate only permits the original no-op page and reviewed
   # ordinary enemy action list. No phase/transform or custom event admission.
   def self.reviewed_tier2_troop?(db,troop)
-    return true unless troop==68
+    return true unless [68,69].include?(troop)
     return false unless db && db.pages.length==1
     page=db.pages[0];c=page.condition
     return false unless page.span==0 && page.list.length==1 && page.list[0].code==0 && page.list[0].parameters==[] &&
@@ -83,7 +103,7 @@ module BS2CoopReverseHostJoin
     expected=multi_enemy_roster(map,event,troop);return true unless expected
     db=$data_troops[troop]
     db && db.members.map{|m|[m.enemy_id,m.hidden]}==expected.map{|id|[id,false]} &&
-      reviewed_tier2_troop?(db,troop) && BS2CoopSolo.original_event?(map,event,troop)
+      reviewed_tier1_single_troop?(db,troop) && reviewed_tier2_troop?(db,troop) && BS2CoopSolo.original_event?(map,event,troop)
   end
   def self.safe_offer?(s)
     return false unless s && s[:phase]=='watching' && !s[:paused] && s[:lease]>0 && s[:seq]>0 && s[:origin][0]==$game_map.map_id

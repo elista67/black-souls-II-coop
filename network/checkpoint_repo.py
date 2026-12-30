@@ -10,7 +10,7 @@ from protocol import integer
 from world_progress_store import ProgressStore,MAX_PATCH
 from guest_bag import validate_bag
 from guest_character import validate_character
-from story_progress_rules import STORY_RULES,LEGACY_STORY_RULES,PICKUP_STORY_RULES,PRE_NPC_STORY_RULES,PRE_MAP101_STORY_RULES,PRE_STAGED_REWARD_STORY_RULES
+from story_progress_rules import STORY_RULES,LEGACY_STORY_RULES,PICKUP_STORY_RULES,PRE_NPC_STORY_RULES,PRE_MAP101_STORY_RULES,PRE_STAGED_REWARD_STORY_RULES,PRE_CHOICE_REWARD_STORY_RULES
 GEN=re.compile(r'coop-[0-9]{14}-[0-9]{8}\Z')
 MAX_ENGINE=16*1024*1024
 MAX_META=128*1024
@@ -91,7 +91,7 @@ class CheckpointRepository:
                 elif kind=='V' and self.rules[k]=='int' and integer(int(v),-1000000000,1000000000):values[k]=int(v)
                 else:raise CheckpointError('bad world value')
             if set(values)!=set(self.rules):
-                if not (allow_legacy and self.rules==STORY_RULES and set(values) in (set(LEGACY_STORY_RULES),set(PICKUP_STORY_RULES),set(PRE_NPC_STORY_RULES),set(PRE_MAP101_STORY_RULES),set(PRE_STAGED_REWARD_STORY_RULES))):
+                if not (allow_legacy and self.rules==STORY_RULES and set(values) in (set(LEGACY_STORY_RULES),set(PICKUP_STORY_RULES),set(PRE_NPC_STORY_RULES),set(PRE_MAP101_STORY_RULES),set(PRE_STAGED_REWARD_STORY_RULES),set(PRE_CHOICE_REWARD_STORY_RULES))):
                     raise CheckpointError('incomplete world snapshot')
             result={'map_id':m,'x':x,'y':y,'guest_actor':guest,'world_revision':revision,'world':values}
             if bag_gold is not None:result['guest_bag']=validate_bag({'gold':bag_gold,'entries':bag_entries})

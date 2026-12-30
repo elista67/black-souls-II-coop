@@ -140,7 +140,7 @@ def publish_receipt(path,msg):
     reason=msg.get('reason','').replace('\t',' ').replace('\n',' ')
     write_atomic(path,f'{req}\t{status}\t{reason}\n')
 
-async def run_bridge(host, port, name, folder, password='', resume=None, ready=None, progress_enabled=False,event_enabled=False,checkpoint_repo=None,build_id=None,resume_token_file=None,bag_enabled=False,dialogue_enabled=False,character_enabled=False,solo_enabled=False,reverse_enabled=False,reverse_parity_enabled=False,reverse_partial_death_enabled=False,reverse_owner_escape_enabled=False,reverse_item1_enabled=False,reverse_owner_terminal_enabled=False,checkpoint_commit=None,checkpoint_idle_reporting=False,autosave_enabled=False,expected_slot=None):
+async def run_bridge(host, port, name, folder, password='', resume=None, ready=None, progress_enabled=False,event_enabled=False,checkpoint_repo=None,build_id=None,resume_token_file=None,bag_enabled=False,dialogue_enabled=False,character_enabled=False,solo_enabled=False,reverse_enabled=False,reverse_parity_enabled=False,reverse_partial_death_enabled=False,reverse_owner_escape_enabled=False,reverse_item1_enabled=False,reverse_owner_terminal_enabled=False,checkpoint_commit=None,checkpoint_idle_reporting=False,autosave_enabled=False,expected_slot=None,solo_checkpoint_enabled=False):
     if autosave_enabled and (not checkpoint_idle_reporting or checkpoint_repo is None or checkpoint_commit is None):
         raise ValueError('autosave requires authoritative local checkpoint commit and native idle heartbeat')
     if reverse_parity_enabled and not reverse_enabled:raise ValueError('reverse parity requires reverse lane')
@@ -207,6 +207,11 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
     native_monitor=False
     if autosave_enabled:write_atomic(autosave_status,'BS2AUTOSAVE1\tbusy\n')
     if checkpoint_idle_reporting:write_atomic(monitor_file,'BS2CHECKPOINTMONITOR1\toff\n')
+    solo_checkpoint_file=folder/'checkpoint-solo-ready.tsv'
+    def publish_solo_ready(ready=False):
+        if solo_checkpoint_enabled:
+            write_atomic(solo_checkpoint_file,'BS2SOLOCHECKPOINT1\t'+('ready' if ready else 'busy')+'\n')
+    publish_solo_ready()
     def publish_checkpoint_writer(state):
         if checkpoint_repo is not None and checkpoint_commit is not None:
             write_atomic(checkpoint_writer,'BS2CHECKPOINTWRITER1\t'+state+'\n')
@@ -216,6 +221,7 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
         if c.id!=1:return
         while True:
             publish_checkpoint_writer('busy')
+            publish_solo_ready()
             for meta in sorted(checkpoint_repo.root.glob('coop-*.tsv')):
                 if reverse_reserved and checkpoint_commit is None:break
                 gen=meta.stem
@@ -232,7 +238,14 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
                     reason=str(exc).replace('\t',' ').replace('\n',' ')
                     write_atomic(folder/'checkpoint-result.tsv',f'{gen}\trejected\t{reason}\n')
                 finally:checkpoint_busy=False
-            publish_checkpoint_writer('busy' if checkpoint_busy or reverse_reserved or not reverse_status_known else 'idle')
+            writer_busy=checkpoint_busy or reverse_reserved or not reverse_status_known
+            publish_checkpoint_writer('busy' if writer_busy else 'idle')
+            if solo_checkpoint_enabled and not writer_busy and checkpoint_commit is not None:
+                try:
+                    state=await progress_request('checkpoint_solo_ready')
+                    publish_solo_ready(state.get('ready') is True)
+                except (ProtocolError,asyncio.TimeoutError):
+                    publish_solo_ready()
             await asyncio.sleep(.5)
     bag_state_file=folder/'guest-bag-state.tsv'
     bag_offer_file=folder/'guest-bag-offer.tsv'
@@ -889,6 +902,7 @@ async def run_bridge(host, port, name, folder, password='', resume=None, ready=N
         if character_enabled:write_atomic(character_file,encode_character('offline',c.id or 0))
         if solo_enabled:write_atomic(solo_file,encode_solo('offline',c.id or 0))
         publish_checkpoint_writer('busy')
+        publish_solo_ready()
         if autosave_enabled:write_atomic(autosave_status,'BS2AUTOSAVE1\tbusy\n')
         if checkpoint_idle_reporting:write_atomic(monitor_file,'BS2CHECKPOINTMONITOR1\toff\n')
         if reverse_enabled:
