@@ -4,6 +4,9 @@
 
 ## Русский
 
+### v0.53-alpha
+- v0.53: третий проверенный костёр (карта 53, событие 13) открывается для обоих игроков. Гость рядом может запросить активацию; отдых у каждого остаётся отдельным, в оригинальном меню. Отдых напарника не меняет личные HP, предметы и точку возрождения. В двух игровых клиентах на одном ПК проверены совместная активация, отдельный отдых, новое F5-сохранение из 95 ключей и загрузка прежнего 93-ключевого кооп-сейва. Полная игра 1.4 пока не поддерживается.
+
 ### v0.52-alpha
 - v0.52: гость в совместном бою видит значки состояний персонажей и оставшиеся ходы, включая бафы. Реальные тесты подтверждают защиту, усиление атаки и ослабление атаки врага в бою, начатом гостем. Счётчики уменьшаются, эффекты исчезают. Это только исправление отображения; расчёт боя остаётся у владельца битвы.
 - Исправление проверено на прежней поддерживаемой сборке; совместимость полной игры 1.4 готовится отдельно. Отображение всех возможных эффектов и боёв пока не подтверждено.
@@ -171,6 +174,9 @@
 ---
 
 ## English
+
+### v0.53-alpha
+- v0.53 adds shared activation of the third reviewed bonfire (map 53, event 13). A nearby guest may request activation, and each player rests separately through the original menu. A partner’s rest does not change the other player’s HP, inventory or respawn location. Two real game clients on one PC verified shared activation, separate rest, a new 95-key F5 checkpoint and loading the reviewed 93-key checkpoint. Full game v1.4 is not yet supported.
 
 ### v0.52-alpha
 - v0.52 shows native actor status and buff icons with remaining-turn counts to the guest in shared battles. Native tests verified guard and an attack buff in a host-started battle, and an enemy attack debuff in a guest-started battle, including countdown and disappearance. This is display-only; the battle owner still controls combat mechanics.

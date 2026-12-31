@@ -6,7 +6,7 @@
 
 ### 1. Подготовь игру
 
-- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.52-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
+- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.53-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
 - Сделай отдельную копию своей игры, чтобы оригинал и сохранения остались нетронутыми.
 - Установи [загрузчик модов Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 в эту копию игры.
 - Если на компьютере нет Python, установи его. Для тестов использовался Python 3.14.
@@ -107,9 +107,11 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 В v0.44 в экспериментальном бою гостя добавлены отряд 68 на карте 37 (событие 8) и навык №9: гарантированное попадание по всем живым противникам без расхода MP/TP. Проверена нативная победа, по 300 душ каждому.
 
-**v0.51 - второй костёр:** на карте 37 активируется для обоих игроков, затем каждый отдыхает отдельно. Новый кооп-сейв из 93 ключей загружается; проверенный прежний сейв из 91 ключа поддерживается. Остальные костры пока не проверены.
+**v0.53 - третий костёр:** на карте 53 активируется для обоих игроков, каждый затем отдыхает отдельно в обычном игровом меню. Проверены новое F5-сохранение из 95 ключей и загрузка прежнего 93-ключевого кооп-сейва. Личные точки возрождения при отдыхе напарника не меняются. Перезапуск гостя не гарантирует сохранение его координат и личной точки возрождения. Поддерживаются только три проверенных костра в прежней игровой сборке (карты 29, 37, 53); полная игра 1.4 пока не поддерживается.
 
-**v0.49 — костёр:** на карте 29 хост открывает костёр для обоих, либо гость взаимодействует с ним рядом с хостом. После открытия каждый отдельно выбирает отдых в обычном игровом меню; состояние напарника не меняется. Остальные костры пока не расширены этим механизмом. Прежний проверенный 90-ключевой кооп-сейв загружается; точка возрождения гостя после перезапуска отдельно не гарантируется.
+**v0.51 - второй костёр:** на карте 37 активируется для обоих игроков, затем каждый отдыхает отдельно. Новый кооп-сейв из 93 ключей загружается; проверенный прежний сейв из 91 ключа поддерживается. Третий костёр проверен в v0.53.
+
+**v0.49 — костёр:** на карте 29 хост открывает костёр для обоих, либо гость взаимодействует с ним рядом с хостом. После открытия каждый отдельно выбирает отдых в обычном игровом меню; состояние напарника не меняется. Дополнительные костры добавлены в v0.51 и v0.53. Прежний проверенный 90-ключевой кооп-сейв загружается; точка возрождения гостя после перезапуска отдельно не гарантируется.
 
 ### 4. Сохранение и обновление
 
@@ -130,7 +132,7 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 ### 1. Prepare the game
 
-- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.52-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
+- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.53-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
 - Make a separate copy of your own game to protect the original and your saves.
 - Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 in that game copy.
 - If you do not have Python installed, install it. Python 3.14 was used for testing.
@@ -231,9 +233,11 @@ If the host starts a fight and the guest is within 5 tiles, the guest joins auto
 
 v0.44 adds troop 68 on map 37 (event 8) and native skill #9 in experimental guest-started battles: certain-hit, all living enemies, no MP/TP cost. Native victory verified, 300 souls per player.
 
-**v0.51 - second bonfire:** map 37 activation is shared; rest remains independent. New 93-key co-op saves and reviewed 91-key legacy saves were native-tested. Other bonfires are not yet verified.
+**v0.53 - third bonfire:** map 53 activation is shared; each player rests separately through the original game menu. A new 95-key F5 checkpoint and loading the reviewed 93-key checkpoint were native-tested. Each player’s personal respawn location is unaffected by the other player’s rest. Guest position and personal respawn persistence across restart are not guaranteed. Only three reviewed bonfires in the previously supported build (maps 29, 37, 53); full game v1.4 is not supported.
 
-**v0.49 — bonfire:** on map 29, the host activates the bonfire for both players, or a nearby guest interacts to request activation through the host. After unlocking it, each player rests independently in the original menu; the partner is unaffected. Other bonfires are not expanded by this mechanism. A reviewed prior 90-key co-op checkpoint loads; guest respawn persistence across restart is not guaranteed.
+**v0.51 - second bonfire:** map 37 activation is shared; rest remains independent. New 93-key co-op saves and reviewed 91-key legacy saves were native-tested. The third bonfire was verified in v0.53.
+
+**v0.49 — bonfire:** on map 29, the host activates the bonfire for both players, or a nearby guest interacts to request activation through the host. After unlocking it, each player rests independently in the original menu; the partner is unaffected. Additional bonfires were added in v0.51 and v0.53. A reviewed prior 90-key co-op checkpoint loads; guest respawn persistence across restart is not guaranteed.
 
 ### 4. Saving and updating
 

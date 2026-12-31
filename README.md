@@ -4,7 +4,7 @@
 
 **The mod is free.** Voluntary support and development updates: [Boosty elista](https://boosty.to/elista).
 
-**v0.52-alpha** · [Русский](#русский) · [English](#english)
+**v0.53-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
 
@@ -16,6 +16,7 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Что уже можно делать
 
+- v0.53: третий проверенный костёр (карта 53, событие 13) открывается для обоих игроков. Гость рядом может запросить активацию; отдых у каждого остаётся отдельным, в оригинальном меню. Отдых напарника не меняет личные HP, предметы и точку возрождения. В двух игровых клиентах на одном ПК проверены совместная активация, отдельный отдых, новое F5-сохранение из 95 ключей и загрузка прежнего 93-ключевого кооп-сейва. Полная игра 1.4 пока не поддерживается.
 - v0.52: гость в совместном бою видит значки состояний персонажей и оставшиеся ходы, включая бафы. Реальные тесты подтверждают защиту, усиление атаки и ослабление атаки врага в бою, начатом гостем. Счётчики уменьшаются, эффекты исчезают. Это только исправление отображения; расчёт боя остаётся у владельца битвы.
 - Исправление проверено на прежней поддерживаемой сборке; совместимость полной игры 1.4 готовится отдельно. Отображение всех возможных эффектов и боёв пока не подтверждено.
 - v0.51: второй проверенный костёр (карта 37, событие 18) открывается для обоих игроков. Гость рядом может запросить активацию; каждый отдыхает независимо в оригинальном меню. Проверены F5-сохранение из 93 ключей, его загрузка с гостем на другой карте и загрузка прежнего 91-ключевого кооп-сейва без повторных наград. Личные HP, предметы и точка возрождения при отдыхе другого игрока не меняются.
@@ -53,12 +54,12 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Скачать
 
-- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.52-alpha.zip)
+- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.53-alpha.zip)
 - [Загрузчик модов 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### Как начать играть?
 
-1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.52-alpha.zip) и распакуй его.
+1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.53-alpha.zip) и распакуй его.
 2. У каждого игрока должна быть своя копия игры. Сделай резервную копию и установи [загрузчик модов 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Запусти `Start-Coop.cmd`, выбери роль (хост или гость), укажи папку игры и установи мод.
 4. В том же запускаторе выбери «Запустить». Хост начинает игру, гость подключается по локальной сети или защищённой VPN. Для экспериментального боя гостя оба игрока включают соответствующий пункт в запускаторе. Хост при запуске выбирает новый сеанс или нужный кооп-сейв.
@@ -84,6 +85,7 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### What's working
 
+- v0.53 adds shared activation of the third reviewed bonfire (map 53, event 13). A nearby guest may request activation, and each player rests separately through the original menu. A partner’s rest does not change the other player’s HP, inventory or respawn location. Two real game clients on one PC verified shared activation, separate rest, a new 95-key F5 checkpoint and loading the reviewed 93-key checkpoint. Full game v1.4 is not yet supported.
 - v0.52 shows native actor status and buff icons with remaining-turn counts to the guest in shared battles. Native tests verified guard and an attack buff in a host-started battle, and an enemy attack debuff in a guest-started battle, including countdown and disappearance. This is display-only; the battle owner still controls combat mechanics.
 - Tested against the previously supported game build; full game v1.4 is not yet supported. Native verification of every effect and encounter is still pending.
 - v0.51 adds shared activation of the second reviewed bonfire (map 37, event 18). A nearby guest may request activation, and each player rests independently using the original menu. Native tests verified a new 93-key F5 checkpoint, cross-map restoration with a newly launched guest, and loading a reviewed 91-key checkpoint without repeated rewards. Each player's recovery, consumables and respawn state remain separate.
@@ -122,12 +124,12 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### Downloads
 
-- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.52-alpha.zip)
+- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.53-alpha.zip)
 - [Mod loader 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### How to start
 
-1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.52-alpha.zip) and extract it.
+1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.53-alpha.zip) and extract it.
 2. Each player needs their own copy of the game. Back it up and install the [mod loader 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Double-click `Start-Coop.cmd`, select host or guest, choose your game folder and install.
 4. Choose Start in the same launcher. The host starts the game, then the guest joins via a local network or secure private VPN. To try guest-started battles, both players enable the corresponding experimental option. The host chooses a new session or an existing checkpoint.

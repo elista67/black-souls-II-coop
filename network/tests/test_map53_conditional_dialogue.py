@@ -16,13 +16,19 @@ class Map53AdapterScope(unittest.TestCase):
         self.assertTrue(set(expected)<=DIALOGUE_EVENTS<=ALL_EVENT_RULES)
         self.assertNotIn('s.14',STORY_RULES)
         self.assertNotIn('s.15',STORY_RULES)
-        self.assertNotIn('s.129',STORY_RULES)
+        self.assertNotIn('s.130',STORY_RULES)
+        # s129 belongs only to the independently reviewed bonfire e13.
+        self.assertNotIn((53,13),DIALOGUE_EVENTS)
         for role in ('host','guest'):
             text=(ROOT/role/'Mods/bs2_coop_event_interaction/main.rb').read_text(encoding='utf-8')
             match=re.search(r'CONDITIONAL_DIALOGUES=\{([^\n]+)\}',text)
             self.assertIsNotNone(match)
             parsed={(int(m),int(e)):int(n) for m,e,n in re.findall(r'\[(\d+),(\d+)\]=>(\d+)',match[1])}
             self.assertEqual(parsed,expected)
+            validator=text.split('  def self.conditional_dialogue_page?',1)[1].split('  # Early m37 NPC dialogue:',1)[0]
+            self.assertNotIn('[121,',validator)
+            self.assertIn('list[0].parameters==[0,15,0]',validator)
+            self.assertIn('c.switch1_id==14',validator)
 
 class Map53NetworkAuthority(unittest.IsolatedAsyncioTestCase):
     async def test_host_branch_and_guest_intent_same_map_near_only(self):
@@ -49,7 +55,7 @@ class Map53NetworkAuthority(unittest.IsolatedAsyncioTestCase):
             await host.world_request('dialogue_report',**report)
             snapshot=await guest.world_request('dialogue_status')
             self.assertEqual(snapshot['dialogue']['texts'],report['texts'])
-            for k in ('s.14','s.15','s.129'):
+            for k in ('s.14','s.15','s.130'):
                 with self.assertRaisesRegex(ProtocolError,'not allowed'):
                     await host.world_request('world_patch',expected_revision=0,entries=[[k,True]])
             await guest.move(53,10,10,2);await guest.world_request('world_info')

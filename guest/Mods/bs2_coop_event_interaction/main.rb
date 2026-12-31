@@ -23,6 +23,68 @@ module BS2CoopEventInteraction
     [0,[121,241,250,101,401,401,101,401,102,402,128,0,402,126,0,402,126,0,402,126,0,404,102,402,126,0,402,126,0,404,123,121,0],[[121,[7,7,0]],[123,['A',0]],[121,[7,7,1]]]],
     [0,[121,241,250,101,401,102,402,0,404,121,0],[[121,[7,7,0]],[121,[7,7,1]]]]
   ]
+  BONFIRE53_EVENT=[53,13]
+  BONFIRE53_ACTIVATION_CODES=[123,250,224,101,401,401,121,0]
+  def self.bonfire53_source(e)
+    source=e && e.instance_variable_get(:@event)
+    return nil unless source && source.id==13 && source.pages.length==2 &&
+      [source.x,source.y]==[50,51]
+    source
+  rescue StandardError
+    nil
+  end
+  def self.bonfire53_native_page(e,index)
+    source=bonfire53_source(e)
+    source && e.instance_variable_get(:@page).equal?(source.pages[index])
+  end
+  def self.bonfire53_activation_page?(e,list,trigger)
+    source=bonfire53_source(e)
+    return false unless defined?(BS2Progress) && BS2Progress.class_ready? && source && [e.x,e.y]==[50,51] &&
+      !e.instance_variable_get(:@erased) && bonfire53_native_page(e,0) &&
+      trigger==0 && list.equal?(source.pages[0].list) &&
+      !$game_self_switches[[53,13,'A']]
+    source.pages.each_with_index do |page,i|
+      c=page.condition
+      return false unless page.trigger==0 && page.priority_type==1 &&
+        page.move_type==0 && !page.through && !c.switch1_valid && !c.switch2_valid &&
+        !c.variable_valid && !c.item_valid && !c.actor_valid &&
+        (i==0 ? !c.self_switch_valid : (c.self_switch_valid && c.self_switch_ch=='A'))
+    end
+    rest=source.pages[1].list
+    return false unless rest.map{|cmd|[cmd.code,cmd.indent,cmd.parameters]}==[[117,0,[1]],[0,0,[]]]
+    return false unless list.map{|cmd|[cmd.code,cmd.indent]}==BONFIRE53_ACTIVATION_CODES.map{|code|[code,0]}
+    a=list[2].parameters;b=list[1].parameters;c=list[3].parameters
+    return false unless list[0].parameters==['A',0] && a.length==3 && a[0].is_a?(Color) && a[1..-1]==[30,false] &&
+      b.length==1 && b[0].is_a?(RPG::SE) && b[0].volume==80 && b[0].pitch==100 &&
+      c.length==4 && c[0].is_a?(String) && c[1..-1]==[0,1,1]
+    [4,5].all?{|i|v=list[i].parameters;v.length==1 && v[0].is_a?(String)} &&
+      list[6].parameters==[129,129,0] && list[7].parameters==[]
+  rescue StandardError
+    false
+  end
+  def self.bonfire53_private_rest?
+    return false unless $game_map && $game_map.map_id==53
+    interpreter=$game_map.interpreter
+    return false unless interpreter && interpreter.running? &&
+      interpreter.instance_variable_get(:@event_id)==13
+    source=bonfire53_source($game_map.events[13])
+    source && interpreter.instance_variable_get(:@list).equal?(source.pages[1].list)
+  rescue StandardError
+    false
+  end
+  def self.bonfire53_guard_start?(e)
+    role=map51_reward_context?
+    return false unless role
+    return false if bonfire53_native_page(e,1)
+    exact=bonfire53_activation_page?(e,e.instance_variable_get(:@list),e.instance_variable_get(:@trigger))
+    if role==2
+      request(e.id) if exact && guest_enabled?
+      return true
+    end
+    !exact
+  rescue StandardError
+    !!role
+  end
   BONFIRE37_EVENT=[37,18]
   BONFIRE37_ACTIVATION_CODES=[123,250,224,101,401,401,121,0]
   def self.bonfire37_source(e)
@@ -126,6 +188,7 @@ module BS2CoopEventInteraction
   # The root map interpreter retains the exact p1 list while executing its
   # child common event. Never infer private rest from the current page alone.
   def self.bonfire_private_rest?
+    return bonfire53_private_rest? if $game_map && $game_map.map_id==53
     return bonfire37_private_rest? if $game_map && $game_map.map_id==37
     return false unless $game_map && $game_map.map_id==29
     interpreter=$game_map.interpreter
@@ -137,6 +200,7 @@ module BS2CoopEventInteraction
     false
   end
   def self.bonfire_guard_start?(e)
+    return bonfire53_guard_start?(e) if $game_map && e && [$game_map.map_id,e.id]==BONFIRE53_EVENT
     return bonfire37_guard_start?(e) if $game_map && e && [$game_map.map_id,e.id]==BONFIRE37_EVENT
     return false unless $game_map && e && [$game_map.map_id,e.id]==BONFIRE_EVENT
     role=map51_reward_context?
@@ -153,7 +217,7 @@ module BS2CoopEventInteraction
   end
   STAGED_NPC_FADE=[[42,[200]],[15,[3]],[42,[150]],[15,[3]],[42,[100]],[15,[3]],[42,[50]],[15,[3]],[42,[0]],[39,[]],[37,[]],[0,[]]]
   STAGED_NPC_REVEAL=[[42,[255]],[40,[]],[0,[]]]
-  ALL_KEYS=(RULES.keys+DIALOGUES+TOUCHES+PICKUPS.keys+QUEST_PAGES.keys+[BONFIRE_EVENT,BONFIRE37_EVENT]).uniq
+  ALL_KEYS=(RULES.keys+DIALOGUES+TOUCHES+PICKUPS.keys+QUEST_PAGES.keys+[BONFIRE_EVENT,BONFIRE37_EVENT,BONFIRE53_EVENT]).uniq
   @pending=nil;@last_intent=nil;@counter=0
   @wait_battle_until=nil;@story_until=nil;@request_baseline=0
   def self.log(*v)
@@ -866,6 +930,9 @@ module BS2CoopEventInteraction
     list=e.instance_variable_get(:@list)
     return nil unless list
     trigger=e.instance_variable_get(:@trigger)
+    if [map,id]==BONFIRE53_EVENT
+      return bonfire53_activation_page?(e,list,trigger) ? :quest : nil
+    end
     if [map,id]==BONFIRE37_EVENT
       return bonfire37_activation_page?(e,list,trigger) ? :quest : nil
     end
@@ -999,6 +1066,9 @@ module BS2CoopEventInteraction
     if [t[0],t[1]]==BONFIRE_EVENT
       return unless event_kind($game_map.events[15],29,15)==:quest
     end
+    if [t[0],t[1]]==BONFIRE53_EVENT
+      return unless event_kind($game_map.events[13],53,13)==:quest
+    end
     if [t[0],t[1]]==BONFIRE37_EVENT
       return unless event_kind($game_map.events[18],37,18)==:quest
     end
@@ -1011,6 +1081,7 @@ module BS2CoopEventInteraction
     return false unless guest_enabled? && $game_map && event
     m=$game_map.map_id;id=event.id
     return false if [m,id]==BONFIRE_EVENT # dedicated start guard, local p1
+    return false if [m,id]==BONFIRE53_EVENT
     return false if [m,id]==BONFIRE37_EVENT
     return false unless ALL_KEYS.include?([m,id])
     reviewed=true if [m,id]==MAP51_REWARD_EVENT && map51_reward_native_p3?(event)

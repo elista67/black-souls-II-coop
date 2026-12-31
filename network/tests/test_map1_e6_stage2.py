@@ -22,7 +22,7 @@ class Stage2SourceTests(unittest.TestCase):
         self.assertEqual(len(rows),4)
         self.assertEqual(rows[2],(1,P2,[(121,[27,27,0])]))
         self.assertTrue(set(P2).isdisjoint({125,126,127,128,201,301,355,655}))
-        self.assertEqual(len(STORY_RULES),93)
+        self.assertEqual(len(STORY_RULES),95)
         self.assertNotIn('ss.1.6.C',STORY_RULES);self.assertNotIn('s.515',STORY_RULES)
     def test_guard_contract_identical_for_both_roles(self):
         guards=[]
