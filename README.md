@@ -6,6 +6,18 @@
 
 **v0.53-alpha** · [Русский](#русский) · [English](#english)
 
+**Новый формат обновлений Black Souls II Co-op**
+
+Начиная с v0.55-alpha, публичные обновления будут выходить через каждые пять версий: 0.55, 0.60, 0.65 и так далее. Промежуточные сборки будут тестироваться отдельно, чтобы в каждом релизе было больше проверенных исправлений и новых функций.
+
+Мод по-прежнему бесплатный. Спасибо за поддержку!
+
+**New Black Souls II Co-op release cadence**
+
+Starting with v0.55-alpha, public updates will be released every five version numbers: 0.55, 0.60, 0.65, and so on. Intermediate builds will be tested separately, so each release includes more verified fixes and new features.
+
+The mod remains free. Thank you for your support!
+
 ## Русский
 
 ### Что это за мод?
