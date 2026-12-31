@@ -268,6 +268,32 @@ module BS2CoopReverseOwner
     (vals+[ap]).join(',')
   end
 
+  # Capture the actual local icon/count display. Do not copy native battle
+  # state or execute its turn effects in a passive peer preview.
+  def self.native_status_icons(actors,enemies)
+    rows=[];total=0
+    [['A',actors],['E',enemies]].each do |side,members|
+      members.each do |b|
+        pairs=[]
+        [['S',b.state_icons,b.state_turns],['B',b.buff_icons,b.buff_turns]].each do |kind,icons,turns|
+          return nil unless icons.length==turns.length
+          n=[24-pairs.length,icons.length].min
+          icons.first(n).zip(turns.first(n)).each do |i,t|
+            return nil unless i.is_a?(Integer) && (1..9999).include?(i) && t.is_a?(Integer) && (-1..9999).include?(t)
+            pairs << kind+i.to_s+':'+t.to_s
+          end
+        end
+        total+=pairs.length
+        id=side=='A' ? b.id : b.enemy_id
+        rows << ([side,id,b.index]+pairs).join(',')
+      end
+    end
+    return nil if total>96 || rows.empty?
+    encoded=rows.join('|')
+    encoded.bytesize<=1400 ? encoded : nil
+  rescue StandardError
+    nil # An unsupported display must never interrupt combat observations.
+  end
   def self.capture_stats(tag)
     return false unless active?
     actors = $game_party.battle_members
@@ -278,6 +304,7 @@ module BS2CoopReverseOwner
     aa = actors.map{|b| row(b,true)}
     ee = enemies.map{|b| row(b,false)}
     fields = ['stats',aa.empty? ? '-' : aa.join('|'),ee.empty? ? '-' : ee.join('|')]
+    icons=native_status_icons(actors,enemies);fields << icons if icons
     return true if tag == :periodic_stats && fields == @last_stats
     @last_stats = fields
     enqueue(tag,fields)

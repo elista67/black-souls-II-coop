@@ -55,8 +55,10 @@ def parse_battle_command(kind,args):
                 return {'seq':number(args[0]),'event':'audio','name':bytes.fromhex(args[2]).decode('utf-8'),'volume':number(args[3]),'pitch':number(args[4])}
             if len(args)==5 and args[1]=='action' and args[2] in ('actor','enemy'):
                 return {'seq':number(args[0]),'event':'action','side':args[2],'subject':number(args[3]),'item':number(args[4])}
-            if len(args)==4 and args[1]=='stats':
-                return {'seq':number(args[0]),'event':'stats','stats':{'actors':stat_rows(args[2]),'enemies':stat_rows(args[3])}}
+            if len(args) in (4,5) and args[1]=='stats':
+                result={'seq':number(args[0]),'event':'stats','stats':{'actors':stat_rows(args[2]),'enemies':stat_rows(args[3])}}
+                if len(args)==5:result['icons']=args[4]
+                return result
             if len(args)==3 and args[1]=='end':
                 return {'seq':number(args[0]),'event':'end','result':number(args[2])}
         elif kind=='battle_input_open' and len(args)==3:

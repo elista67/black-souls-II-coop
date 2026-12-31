@@ -6,7 +6,7 @@
 
 ### 1. Подготовь игру
 
-- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.51-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
+- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.52-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
 - Сделай отдельную копию своей игры, чтобы оригинал и сохранения остались нетронутыми.
 - Установи [загрузчик модов Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 в эту копию игры.
 - Если на компьютере нет Python, установи его. Для тестов использовался Python 3.14.
@@ -130,7 +130,7 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 ### 1. Prepare the game
 
-- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.51-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
+- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.52-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
 - Make a separate copy of your own game to protect the original and your saves.
 - Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 in that game copy.
 - If you do not have Python installed, install it. Python 3.14 was used for testing.

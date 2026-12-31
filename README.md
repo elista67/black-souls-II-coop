@@ -4,7 +4,7 @@
 
 **The mod is free.** Voluntary support and development updates: [Boosty elista](https://boosty.to/elista).
 
-**v0.51-alpha** · [Русский](#русский) · [English](#english)
+**v0.52-alpha** · [Русский](#русский) · [English](#english)
 
 ## Русский
 
@@ -16,6 +16,8 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Что уже можно делать
 
+- v0.52: гость в совместном бою видит значки состояний персонажей и оставшиеся ходы, включая бафы. Реальные тесты подтверждают защиту, усиление атаки и ослабление атаки врага в бою, начатом гостем. Счётчики уменьшаются, эффекты исчезают. Это только исправление отображения; расчёт боя остаётся у владельца битвы.
+- Исправление проверено на прежней поддерживаемой сборке; совместимость полной игры 1.4 готовится отдельно. Отображение всех возможных эффектов и боёв пока не подтверждено.
 - v0.51: второй проверенный костёр (карта 37, событие 18) открывается для обоих игроков. Гость рядом может запросить активацию; каждый отдыхает независимо в оригинальном меню. Проверены F5-сохранение из 93 ключей, его загрузка с гостем на другой карте и загрузка прежнего 91-ключевого кооп-сейва без повторных наград. Личные HP, предметы и точка возрождения при отдыхе другого игрока не меняются.
 - В v0.48 исправлены превращения противника в двух проверенных боях, которые начинает хост: карта 51 (событие 16) и карта 53 (событие 19), отряд 4. Гость видит исходное изменение спрайта и может присоединиться уже после превращения, подойдя на расстояние до пяти клеток. На одном ПК в двух игровых копиях проверены совместный старт, позднее вступление и победа в каждом из двух боёв; каждый игрок получил 338 душ, обычные сохранения не изменились. Это не поддержка всех трансформирующихся боссов.
 - В v0.46 каждый игрок самостоятельно проходит оригинальное вступление, вводит имя и выбирает свой класс в родном меню игры. Стартовые награды у каждого свои. Общий прогресс и F8 недоступны до окончания вступления; на первой спокойной карте гость может нажать F9. Отдельного выбора внешности нет.
@@ -51,12 +53,12 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Скачать
 
-- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.51-alpha.zip)
+- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.52-alpha.zip)
 - [Загрузчик модов 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### Как начать играть?
 
-1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.51-alpha.zip) и распакуй его.
+1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.52-alpha.zip) и распакуй его.
 2. У каждого игрока должна быть своя копия игры. Сделай резервную копию и установи [загрузчик модов 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Запусти `Start-Coop.cmd`, выбери роль (хост или гость), укажи папку игры и установи мод.
 4. В том же запускаторе выбери «Запустить». Хост начинает игру, гость подключается по локальной сети или защищённой VPN. Для экспериментального боя гостя оба игрока включают соответствующий пункт в запускаторе. Хост при запуске выбирает новый сеанс или нужный кооп-сейв.
@@ -82,6 +84,8 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### What's working
 
+- v0.52 shows native actor status and buff icons with remaining-turn counts to the guest in shared battles. Native tests verified guard and an attack buff in a host-started battle, and an enemy attack debuff in a guest-started battle, including countdown and disappearance. This is display-only; the battle owner still controls combat mechanics.
+- Tested against the previously supported game build; full game v1.4 is not yet supported. Native verification of every effect and encounter is still pending.
 - v0.51 adds shared activation of the second reviewed bonfire (map 37, event 18). A nearby guest may request activation, and each player rests independently using the original menu. Native tests verified a new 93-key F5 checkpoint, cross-map restoration with a newly launched guest, and loading a reviewed 91-key checkpoint without repeated rewards. Each player's recovery, consumables and respawn state remain separate.
 - v0.48 fixes enemy transformations in two reviewed host-started encounters: map 51 (event 16) and map 53 (event 19), troop 4. The guest sees the original sprite change and can join after the transformation by approaching within five tiles. Joint starts, late joins and victories were native-tested in both encounters with two game copies on one PC; each player received 338 souls and ordinary saves were unchanged. This does not cover every transforming boss.
 - In v0.46 each player independently completes the original introduction, enters a name and chooses a class through the game’s own menu. Starting rewards remain separate. Shared progress and F8 are unavailable during the introduction; the guest can press F9 on the first safe map. No separate appearance picker.
@@ -118,12 +122,12 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### Downloads
 
-- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.51-alpha.zip)
+- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.52-alpha.zip)
 - [Mod loader 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### How to start
 
-1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.51-alpha.zip) and extract it.
+1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.52-alpha.zip) and extract it.
 2. Each player needs their own copy of the game. Back it up and install the [mod loader 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Double-click `Start-Coop.cmd`, select host or guest, choose your game folder and install.
 4. Choose Start in the same launcher. The host starts the game, then the guest joins via a local network or secure private VPN. To try guest-started battles, both players enable the corresponding experimental option. The host chooses a new session or an existing checkpoint.

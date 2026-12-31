@@ -228,7 +228,7 @@ def encode_reverse_observation(status,slot,data=None):
 def encode_reverse_stats(status,slot,data=None):
     data,lease,offer=_header(status,slot,data)
     obs=data.get('observation') or {}
-    lines=encode_stats(obs.get('stats'),status,slot,obs.get('seq',0)).splitlines()
+    lines=encode_stats(obs.get('stats'),status,slot,obs.get('seq',0),obs.get('icons')).splitlines()
     return _rows([['BS2REVSTATS1',status,slot,lease,offer,obs.get('seq',0)]]+lines[1:])
 
 def encode_reverse_input(status,slot,data=None):

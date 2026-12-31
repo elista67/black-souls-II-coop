@@ -208,8 +208,21 @@ class NativeSourceContract(unittest.TestCase):
 
     def test_two_role_local_db_gates_match_exact_reviewed_branch(self):
         marker='  def self.reviewed_t4_database?\n'
-        span=lambda source:source.split(marker,1)[1].split('  def self.',1)[0]
+        def span(source):
+            self.assertEqual(source.count(marker),1)
+            start=source.index(marker)
+            # This exact local method has only more deeply indented nested
+            # block ends. Include its two-space method-level terminator, not
+            # comments or helpers following it in either role's source file.
+            end=source.index('\n  end\n',start)+len('\n  end\n')
+            return source[start:end]
         self.assertEqual(span(self.host),span(self.guest))
+        # Verify the boundary still detects a real change near the end of
+        # the reviewed native contract, even after nested block closes.
+        guard='[4,1,2,3,true,false,false]'
+        changed=span(self.guest).replace(guard,'[4,1,2,4,true,false,false]',1)
+        self.assertNotEqual(changed,span(self.guest))
+        self.assertNotEqual(span(self.host),span(self.guest.replace(span(self.guest),changed,1)))
         self.assertIn('[[5,false]]',span(self.host))
         self.assertIn('[336,1,[0,7]]',span(self.host))
         self.assertIn('[336,1,[0,5]]',span(self.host))

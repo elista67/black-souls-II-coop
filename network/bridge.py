@@ -130,7 +130,7 @@ def publish_gameplay(path,client,status):
             input_snap=dict(snap,battle_input=None)
     write_atomic(path.with_name('battle-input.tsv'),encode_input(input_snap,status,client.id or 0))
     observation=snap.get('battle_observation') or {}
-    write_atomic(path.with_name('battle-stats.tsv'),encode_stats(observation.get('stats'),status,client.id or 0,observation.get('seq',0)))
+    write_atomic(path.with_name('battle-stats.tsv'),encode_stats(observation.get('stats'),status,client.id or 0,observation.get('seq',0),observation.get('icons')))
     write_atomic(path.with_name('avatars.tsv'),encode_avatars(snap,status,client.id or 0))
 
 def publish_receipt(path,msg):

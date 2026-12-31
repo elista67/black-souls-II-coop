@@ -17,6 +17,28 @@ module BS2CoopReversePreview
     return false unless status
     !BS2CoopReverseWire.active_preview_phase?(status[:phase])
   end
+  # Optional tagged display rows share the parent stats generation and roster.
+  # Native draw_actor_icons consumes these same combined arrays. Malformed or
+  # absent optional data falls back to the original isolated mirror getters.
+  def self.status_icons(rows,actors,enemies)
+    raw=rows.select{|row|row.start_with?("I\t")}.map{|row|row[2..-1]}
+    return nil if raw.empty? || raw.join('|').bytesize>1400
+    expected=[['A',actors],['E',enemies]].map{|side,rs|rs.map{|r|[side,r[0],r[1]]}}.flatten(1)
+    return nil unless raw.length==expected.length
+    found={};total=0
+    raw.each do |line|
+      fields=line.split(',',-1)
+      return nil unless fields.length>=3 && fields.length<=27 && ['A','E'].include?(fields[0]) &&
+        fields[1]=~/\A[1-9][0-9]{0,5}\z/ && fields[2]=~/\A(?:0|[1-9][0-9]?)\z/
+      key=[fields[0],fields[1].to_i,fields[2].to_i]
+      return nil unless expected.include?(key) && !found.has_key?(key)
+      pairs=fields[3..-1]
+      return nil unless pairs.all?{|v|v=~/\A[SB][1-9][0-9]{0,3}:(?:-1|0|[1-9][0-9]{0,3})\z/}
+      total+=pairs.length
+      found[key]=['S','B'].map{|kind|pairs.select{|v|v[0,1]==kind}.map{|v|v[1..-1].split(':').map{|n|n.to_i}}}
+    end
+    total<=96 ? found : nil
+  end
   def self.snapshot
     status=BS2CoopReverseWire.status
     return nil unless status && BS2CoopReverseWire.active_preview_phase?(status[:phase])
@@ -73,7 +95,7 @@ module BS2CoopReversePreview
       end
     end
     return nil unless meta && BS2CoopReverseWire.same_status?(status)
-    {:lease=>status[:lease],:offer=>status[:offer],:seq=>obs[0][3].to_i,:phase=>status[:phase],:detached=>detached,:troop=>troop,:actors=>actors,:enemies=>enemies,:multi_enemy_roster=>multi,:participation=>meta,:escape=>escape,:bgm=>cue}
+    {:lease=>status[:lease],:offer=>status[:offer],:seq=>obs[0][3].to_i,:phase=>status[:phase],:detached=>detached,:troop=>troop,:actors=>actors,:enemies=>enemies,:icons=>status_icons(stats[1],actors,enemies),:multi_enemy_roster=>multi,:participation=>meta,:escape=>escape,:bgm=>cue}
   end
   def self.host_input_alive?(id)
     snap=snapshot;meta=snap && snap[:participation]
@@ -188,15 +210,26 @@ class Scene_CoopReverseHostPreview < Scene_Base
     restore_world
     SceneManager.return
   end
-  def setup_mirror_battler(battler,row)
+  def setup_mirror_battler(battler,row,icons=nil)
     singleton=class << battler;self;end
     unless battler.instance_variable_get(:@bs2_mirror_prepared)
       singleton.class_eval do
         define_method(:mhp){@bs2_preview_mhp}
         define_method(:mmp){@bs2_preview_mmp}
+        # Read-only native HUD getter override, restricted to throwaway
+        # mirror battlers. Never change @states/@buffs or their counters.
+        alias_method :bs2_original_state_icons,:state_icons
+        alias_method :bs2_original_buff_icons,:buff_icons
+        alias_method :bs2_original_state_turns,:state_turns
+        alias_method :bs2_original_buff_turns,:buff_turns
+        define_method(:state_icons){@bs2_preview_icons ? @bs2_preview_icons[0].map{|p|p[0]} : bs2_original_state_icons}
+        define_method(:buff_icons){@bs2_preview_icons ? @bs2_preview_icons[1].map{|p|p[0]} : bs2_original_buff_icons}
+        define_method(:state_turns){@bs2_preview_icons ? @bs2_preview_icons[0].map{|p|p[1]} : bs2_original_state_turns}
+        define_method(:buff_turns){@bs2_preview_icons ? @bs2_preview_icons[1].map{|p|p[1]} : bs2_original_buff_turns}
       end
       battler.instance_variable_set(:@bs2_mirror_prepared,true)
     end
+    battler.instance_variable_set(:@bs2_preview_icons,icons)
     battler.instance_variable_set(:@bs2_preview_mhp,row[3])
     battler.instance_variable_set(:@bs2_preview_mmp,row[5])
     battler.instance_variable_set(:@hp,row[2])
@@ -232,7 +265,7 @@ class Scene_CoopReverseHostPreview < Scene_Base
     snap[:actors].each do |row|
       actor=$game_actors[@authority_to_local[row[0]]]
       raise 'Reverse actor mismatch' unless actor && $game_party.battle_members.include?(actor)
-      setup_mirror_battler(actor,row)
+      setup_mirror_battler(actor,row,snap[:icons] && snap[:icons][['A',row[0],row[1]]])
     end
     if snap[:multi_enemy_roster]
       expected=snap[:multi_enemy_roster].each_with_index.map{|id,i|[id,i]}
@@ -241,7 +274,7 @@ class Scene_CoopReverseHostPreview < Scene_Base
     snap[:enemies].each do |row|
       enemy=$game_troop.members[row[1]]
       raise 'Reverse enemy roster mismatch' unless enemy && enemy.enemy_id==row[0]
-      setup_mirror_battler(enemy,row)
+      setup_mirror_battler(enemy,row,snap[:icons] && snap[:icons][['E',row[0],row[1]]])
     end
     @seq=snap[:seq]
   end

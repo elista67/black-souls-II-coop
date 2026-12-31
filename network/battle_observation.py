@@ -4,7 +4,7 @@ This mirrors reported events only; it does not calculate damage or control the g
 from collections import deque
 from gameplay import CommandError
 from protocol import integer
-from battle_stats import validate_stats
+from battle_stats import validate_stats,validate_icons
 
 MAX_HISTORY=8
 # Only the two original map encounters containing troop4's exact native
@@ -20,6 +20,7 @@ class BattleObservation:
         self.result=-1
         self.actions=deque(maxlen=MAX_HISTORY)
         self.stats=None
+        self.icons=None
         self.stats_seq=0
         self.defeat_proof=None
         self.actor_death_seq={}
@@ -76,6 +77,7 @@ class BattleObservation:
             self.result=-1
             self.actions.clear()
             self.stats=None
+            self.icons=None
             self.stats_seq=0
             self.defeat_proof=None
             self.actor_death_seq.clear()
@@ -124,6 +126,7 @@ class BattleObservation:
             self.transform_enemy_id=after
             self.enemy_roster_seq=seq
             self.stats=None
+            self.icons=None
             self.stats_seq=0
             self.defeat_proof=None
         elif event=='stats':
@@ -131,7 +134,9 @@ class BattleObservation:
             stats=validate_stats(msg.get('stats'))
             if self.transform_event is not None and [(row[0],row[1]) for row in stats['enemies']]!=[(self.transform_enemy_id,0)]:
                 raise CommandError('host transform stats lack matching native roster proof')
+            icons=validate_icons(msg['icons'],stats) if 'icons' in msg else None
             self.stats=stats
+            self.icons=icons
             self.stats_seq=seq
             actor_ids={row[0] for row in self.stats['actors']}
             if self.guest_actor:actor_ids.add(self.guest_actor)
@@ -176,6 +181,7 @@ class BattleObservation:
         value={'seq':self.seq,'state':self.state,'troop':self.troop,'result':self.result,
                 'paused':self.state=='active' and 1 not in online,
                 'actions':[dict(a) for a in self.actions], 'stats':self.stats}
+        if self.state=='active' and self.icons is not None:value['icons']=self.icons
         if self.location is not None:value.update(location=list(self.location),guest_actor=self.guest_actor)
         transform=self.transform_snapshot()
         if transform is not None:value['transform']=transform

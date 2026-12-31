@@ -4,6 +4,10 @@
 
 ## Русский
 
+### v0.52-alpha
+- v0.52: гость в совместном бою видит значки состояний персонажей и оставшиеся ходы, включая бафы. Реальные тесты подтверждают защиту, усиление атаки и ослабление атаки врага в бою, начатом гостем. Счётчики уменьшаются, эффекты исчезают. Это только исправление отображения; расчёт боя остаётся у владельца битвы.
+- Исправление проверено на прежней поддерживаемой сборке; совместимость полной игры 1.4 готовится отдельно. Отображение всех возможных эффектов и боёв пока не подтверждено.
+
 ### v0.51-alpha
 - v0.51: второй проверенный костёр (карта 37, событие 18) открывается для обоих игроков. Гость рядом может запросить активацию; каждый отдыхает независимо в оригинальном меню. Проверены F5-сохранение из 93 ключей, его загрузка с гостем на другой карте и загрузка прежнего 91-ключевого кооп-сейва без повторных наград. Личные HP, предметы и точка возрождения при отдыхе другого игрока не меняются.
 - Проверены четыре этапа на двух отдельных копиях игры на одном ПК; обычные сохранения не изменились. Поддержка остальных костров и всей кампании не подтверждена.
@@ -167,6 +171,10 @@
 ---
 
 ## English
+
+### v0.52-alpha
+- v0.52 shows native actor status and buff icons with remaining-turn counts to the guest in shared battles. Native tests verified guard and an attack buff in a host-started battle, and an enemy attack debuff in a guest-started battle, including countdown and disappearance. This is display-only; the battle owner still controls combat mechanics.
+- Tested against the previously supported game build; full game v1.4 is not yet supported. Native verification of every effect and encounter is still pending.
 
 ### v0.51-alpha
 - v0.51 adds shared activation of the second reviewed bonfire (map 37, event 18). A nearby guest may request activation, and each player rests independently using the original menu. Native tests verified a new 93-key F5 checkpoint, cross-map restoration with a newly launched guest, and loading a reviewed 91-key checkpoint without repeated rewards. Each player's recovery, consumables and respawn state remain separate.
