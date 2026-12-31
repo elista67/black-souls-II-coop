@@ -6,7 +6,7 @@ from pathlib import Path
 from client import Client
 from protocol import MAX_FRAME,ProtocolError
 from server import Session
-from story_progress_rules import STORY_RULES,PRE_BONFIRE_STORY_RULES,PRE_CHOICE_REWARD_STORY_RULES,BONFIRE_RULES
+from story_progress_rules import STORY_RULES,PRE_BONFIRE_STORY_RULES,PRE_CHOICE_REWARD_STORY_RULES,BONFIRE_RULES,PRE_BONFIRE37_STORY_RULES
 from story_event_rules import ALL_EVENT_RULES,BONFIRE_EVENTS
 from checkpoint_repo import CheckpointRepository,CheckpointError
 from world_progress_store import ProgressStore
@@ -16,11 +16,11 @@ FLAG='ss.29.15.A'
 class BonfireScope(unittest.TestCase):
     def test_exact_new_rule_and_no_personal_flags(self):
         self.assertEqual(BONFIRE_RULES,{FLAG:'bool'})
-        self.assertEqual(set(STORY_RULES)-set(PRE_BONFIRE_STORY_RULES),{FLAG})
-        self.assertEqual(len(STORY_RULES),91)
-        self.assertEqual(BONFIRE_EVENTS,{(29,15)})
+        self.assertEqual(set(PRE_BONFIRE37_STORY_RULES)-set(PRE_BONFIRE_STORY_RULES),{FLAG})
+        self.assertEqual(len(STORY_RULES),93)
+        self.assertEqual(BONFIRE_EVENTS,{(29,15),(37,18)})
         self.assertIn((29,15),ALL_EVENT_RULES)
-        self.assertTrue({'v.29','v.30','v.31','s.7','s.22','s.127','s.128','s.129','s.141','ss.37.18.A','ss.53.13.A','ss.101.2.A'}.isdisjoint(STORY_RULES))
+        self.assertTrue({'v.29','v.30','v.31','s.7','s.22','s.127','s.128','s.129','ss.53.13.A','ss.101.2.A'}.isdisjoint(STORY_RULES))
     def test_exact_native_scope_and_local_rest_exclusion(self):
         guards=[]
         for role in ('host','guest'):

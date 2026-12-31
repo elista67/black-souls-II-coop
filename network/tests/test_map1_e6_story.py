@@ -19,7 +19,7 @@ class Map1Scope(unittest.TestCase):
             (1,[250,101,401,0],[]),
         ])
         self.assertIn((1,6),ALL_EVENT_RULES)
-        self.assertEqual(len(STORY_RULES),91)
+        self.assertEqual(len(STORY_RULES),93)
         self.assertEqual(STORY_RULES['s.27'],'bool')
         for key in ('ss.1.6.C','s.515'):
             self.assertNotIn(key,STORY_RULES)

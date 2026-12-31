@@ -4,6 +4,10 @@
 
 ## Русский
 
+### v0.51-alpha
+- v0.51: второй проверенный костёр (карта 37, событие 18) открывается для обоих игроков. Гость рядом может запросить активацию; каждый отдыхает независимо в оригинальном меню. Проверены F5-сохранение из 93 ключей, его загрузка с гостем на другой карте и загрузка прежнего 91-ключевого кооп-сейва без повторных наград. Личные HP, предметы и точка возрождения при отдыхе другого игрока не меняются.
+- Проверены четыре этапа на двух отдельных копиях игры на одном ПК; обычные сохранения не изменились. Поддержка остальных костров и всей кампании не подтверждена.
+
 ### v0.50-alpha
 - Добавлена только проверенная встреча карты 53 (событие 15, отряд 8) в экспериментальном совместном бою гостя: один противник с 600 HP и 50 MP. Теперь девять конкретных встреч.
 - Два настоящих клиента на одном ПК подтвердили оригинальные действия противника №7/60, вступление хоста с пяти клеток, навык №9 у обоих, нативную победу и отдельные 250 душ каждому без повторной выдачи. Обычные сейвы не изменены.
@@ -163,6 +167,10 @@
 ---
 
 ## English
+
+### v0.51-alpha
+- v0.51 adds shared activation of the second reviewed bonfire (map 37, event 18). A nearby guest may request activation, and each player rests independently using the original menu. Native tests verified a new 93-key F5 checkpoint, cross-map restoration with a newly launched guest, and loading a reviewed 91-key checkpoint without repeated rewards. Each player's recovery, consumables and respawn state remain separate.
+- Four native phases passed on two game copies on one PC; ordinary saves were unchanged. Other bonfires and full campaign coverage remain unverified.
 
 ### v0.50-alpha
 - Added only the reviewed map 53 (event 15, troop 8) guest-started shared battle: one enemy with 600 HP and 50 MP. Nine exact encounters are now covered.

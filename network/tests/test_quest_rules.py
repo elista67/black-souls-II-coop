@@ -8,7 +8,7 @@ from world_progress_store import ProgressStore
 from progress_ipc import encode_progress,read_patch
 class QuestRuleTests(unittest.TestCase):
     def test_numeric_story_value_and_reviewed_pages(self):
-        self.assertEqual(len(STORY_RULES),91)
+        self.assertEqual(len(STORY_RULES),93)
         self.assertEqual(STORY_RULES['v.11'],'int')
         self.assertTrue(QUEST_EVENTS<=ALL_EVENT_RULES)
         self.assertEqual(sum(map(len,QUEST_PAGES.values())),18)
