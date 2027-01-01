@@ -4,7 +4,7 @@ from gameplay import CommandError
 from protocol import integer
 from guest_bag import validate_bag
 from guest_character import validate_character
-from expanded_progress_rules import EVENT_TROOPS
+from expanded_progress_rules import EVENT_TROOPS,event_troops,LEGACY_BUILD_PROFILE,validate_build_profile
 
 # Numeric metadata for reviewed pages. The map-37 groups depend on a scoped
 # host encounter tier; do not copy the host's raw story switches/variables.
@@ -12,7 +12,8 @@ SOLO_EVENTS=dict(EVENT_TROOPS)
 DEATH_ACTIVE_TTL=240
 
 class SoloBattle:
-    def __init__(self,clock=monotonic):
+    def __init__(self,clock=monotonic,build_profile=LEGACY_BUILD_PROFILE):
+        self.build_profile=validate_build_profile(build_profile);self.events=event_troops(build_profile)
         self.clock=clock;self.record=None;self.last_id=0;self.last_result=None;self.tier=-1;self.last_death_battle_seq=0
     def current(self):
         if self.record:
@@ -63,7 +64,7 @@ class SoloBattle:
         if slot!=1 or not integer(tier,0,2):raise CommandError('invalid host encounter context')
         changed=self.tier!=tier;self.tier=tier;return changed
     def allowed_troop(self,m,e,t):
-        choices=SOLO_EVENTS.get((m,e),())
+        choices=self.events.get((m,e),())
         if m==37:
             if self.tier==1:choices=choices[:3]
             elif self.tier==2:choices=choices[3:]

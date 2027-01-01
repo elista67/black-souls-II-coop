@@ -5,7 +5,8 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'network'))
 from portable_session import game_fingerprint
 from process_guard import guard_operation
-VERSION='0.53-alpha'
+from archive_profile import LEGACY_17,bind_install_manifest
+VERSION='0.55-alpha'
 NAME=re.compile(r'bs2_coop_[a-z_]+\Z')
 
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -39,6 +40,7 @@ def _install(game,role,update=False,verify=game_fingerprint):
     if manifest.exists():
         old=json.loads(manifest.read_text(encoding='utf-8'))
         if old.get('role')!=role:raise ValueError('Role mismatch; use a different game copy')
+        bind_install_manifest(old,LEGACY_17,role)
         files=old.get('files')
         if not isinstance(files,dict) or not all(NAME.fullmatch(k) and isinstance(v,str) and re.fullmatch(r'[0-9a-f]{64}',v) for k,v in files.items()):raise ValueError('Invalid existing manifest')
         if set(files)-set(sources):raise ValueError('Existing release contains removed modules; back up manually before installing')
@@ -50,9 +52,11 @@ def _install(game,role,update=False,verify=game_fingerprint):
         if name in files and (not target.is_file() or sha(target)!=files[name]):raise ValueError('Locally modified module; no files changed: '+name)
         planned[name]=(target,data)
     hashes={k:hashlib.sha256(v[1]).hexdigest() for k,v in planned.items()}
+    new_manifest={'version':VERSION,'role':role,'files':hashes}
+    if old and 'archive_profile' in old:new_manifest['archive_profile']=old['archive_profile']
     if old and hashes==files:
         if update and old.get('version')!=VERSION:
-            atomic(manifest,(json.dumps({'version':VERSION,'role':role,'files':hashes},sort_keys=True,indent=2)+'\n').encode())
+            atomic(manifest,(json.dumps(new_manifest,sort_keys=True,indent=2)+'\n').encode())
             return f'Updated {role} release metadata to {VERSION}; mod scripts unchanged.'
         return 'Already installed; no changes.'
     if old and not update:raise ValueError('Existing release found; use --update after backing up')
@@ -74,7 +78,7 @@ def _install(game,role,update=False,verify=game_fingerprint):
                 created_dirs.append(target.parent)
             atomic(target,data);touched.append(name)
         if any(sha(target)!=hashes[name] for name,(target,_) in planned.items()):raise OSError('Read-back hash mismatch')
-        atomic(manifest,(json.dumps({'version':VERSION,'role':role,'files':hashes},sort_keys=True,indent=2)+'\n').encode())
+        atomic(manifest,(json.dumps(new_manifest,sort_keys=True,indent=2)+'\n').encode())
     except BaseException:
         try:
             for name in reversed(touched):

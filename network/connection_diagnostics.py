@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from connection_errors import ConnectionFailure, tcp_error_code
+from archive_profile import LEGACY_17,FULL_1_4,classify_archive_hashes,bind_install_manifest
 from portable_session import (BUILD_TAG, EXPECTED_PATCHED, EXPECTED_ORIGINAL, required_role_modules,
                               trusted_address, session_build_id)
 
@@ -31,8 +32,8 @@ VERSION_LABEL = BUILD_TAG.decode('ascii').removeprefix('BS2-coop-v')
 # Unrecognized Python/co-op source names make the comparison unavailable.
 PUBLIC_ROOT_FILES=('Start-Coop.cmd','install_mods.py','launcher.py','scripts/Repair-LoaderOrder.ps1')
 PUBLIC_NETWORK_FILES=(
-    'avatar_profile.py', 'background_diagnostics.py', 'battle_command_ipc.py', 'battle_input_queue.py', 'battle_observation.py',
-    'battle_stats.py', 'bridge.py', 'checkpoint_idle.py', 'checkpoint_picker.py',
+    'archive_profile.py', 'avatar_profile.py', 'background_diagnostics.py', 'battle_command_ipc.py', 'battle_input_queue.py', 'battle_observation.py',
+    'battle_stats.py', 'bridge.py', 'checkpoint_binding.py', 'checkpoint_idle.py', 'checkpoint_launch_gate.py', 'checkpoint_picker.py',
     'checkpoint_repo.py', 'client.py', 'connection_diagnostics.py', 'connection_errors.py',
     'dialogue.py', 'dialogue_ipc.py', 'event_intents.py', 'event_ipc.py', 'event_rule_review.py',
     'expanded_progress_rules.py', 'gameplay.py', 'guest_bag.py', 'guest_bag_ipc.py',
@@ -69,6 +70,7 @@ MESSAGES = {
     'missing-role-mod': ('Не найден нужный мод для выбранной роли/режима. Проверь установку.', 'A required role/mode module is missing. Check installation.'),
     'local-check-unavailable': ('Не удалось проверить локальные файлы; результат неизвестен.', 'Could not verify local files; result unknown.'),
     'unsupported-archive': ('Архив игры или резервная копия не совпадают с проверенной сборкой. Не обходи проверку.', 'Game archive/backup does not match the supported build. Do not bypass the check.'),
+    'full-candidate-unqualified': ('Полная версия 1.4 распознана, но ещё не подтверждена для запуска мода.', 'Full 1.4 candidate identified, but not launch qualified.'),
     'local-compatible': ('Архив игры совпадает с проверенной сборкой, необходимые файлы присутствуют.', 'Game archive matches the supported build; required files are present.'),
     'manifest-unavailable': ('Сведения установщика не проверены; наличие файлов не доказывает версию.', 'Installer metadata not verified; file presence does not prove the version.'),
     'manifest-role-mismatch': ('Сведения установщика относятся к другой роли. Проверь копию игры.', 'Installer metadata indicates a different role. Check the game copy.'),
@@ -262,12 +264,16 @@ def _manifest_status(folder, role):
     try:
         path = _checked_file(folder, 'Mods/.bs2-coop-install.json', MAX_MANIFEST)
         value = json.loads(_bounded_read(path, MAX_MANIFEST).decode('utf-8'))
-        if type(value) is not dict or set(value) != {'role','version','files'}:
+        if type(value) is not dict or set(value) not in ({'role','version','files'},{'role','version','files','archive_profile'}):
             return 'manifest-unavailable'
         if type(value['role']) is not str or value['role'] not in ('host','guest'):
             return 'manifest-unavailable'
         if value['role'] != role:
             return 'manifest-role-mismatch'
+        try:
+            bind_install_manifest(value,LEGACY_17,role)
+        except ValueError:
+            return 'manifest-content-mismatch'
         if type(value['version']) is not str:
             return 'manifest-unavailable'
         if value['version'] != VERSION_LABEL:
@@ -350,7 +356,14 @@ def local_preflight(game, role, reverse_alpha=False):
     except (OSError, ValueError):
         return LocalResult('local-check-unavailable')
     try:
-        if _archive_hash(patched, MAX_ARCHIVE) != EXPECTED_PATCHED:
+        patched_digest=_archive_hash(patched, MAX_ARCHIVE)
+        if patched_digest==FULL_1_4.patched_sha256:
+            try:
+                classify_archive_hashes(patched_digest,_archive_hash(backup, MAX_ARCHIVE) if backup is not None else None)
+            except ValueError:
+                return LocalResult('unsupported-archive')
+            return LocalResult('full-candidate-unqualified')
+        if patched_digest != EXPECTED_PATCHED:
             return LocalResult('unsupported-archive')
         if backup is not None and _archive_hash(backup, MAX_ARCHIVE) != EXPECTED_ORIGINAL:
             return LocalResult('unsupported-archive')

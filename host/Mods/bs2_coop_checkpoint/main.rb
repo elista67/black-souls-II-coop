@@ -3,6 +3,108 @@
 module BS2CoopCheckpoint
   ROOT=File.expand_path(File.dirname(__FILE__))
   MAGIC='BS2COOP_CHECKPOINT1'
+  FULL_MAGIC='BS2COOP_CHECKPOINT2'
+  LEGACY_PATCHED='cd567d0adf19f2bc90f69ee322ab9ed4a6b6e96dd323b215e7e0fcd8432d2182'
+  LEGACY_ORIGINAL='7300a583afbf5227b634575de83abfb4c11d6e0105c6581755a4ea919c9d633b'
+  FULL_PATCHED='eab89a58fa33853c4f14c72d89bb4608ed2b34905fc7f687ba8562ef236b29a9'
+  FULL_ORIGINAL='ed833c944fa3868c17182b6f88ac95b3fe2702ff6aaa4ad4918b6b2946122f61'
+  FULL_SESSION='37940f727484c8a43ce98473889293944098af583bcca04660cea01a04421689'
+  FULL_REVERSE_SESSION='40677c90961dbd3ca3f7387babbc4e6314c5c27f89332facf290786cf28014e8'
+  def self.full_engine_header(binding)
+    (['BS2COOPENGINE2']+binding).join("\t")+"\n"
+  end
+  def self.archive_info_witness(info)
+    raise 'unsafe archive path' unless info.file? && !info.symlink? && info.nlink==1 && info.size>0 && info.size<=1024*1024*1024
+    [info.size,info.mtime,info.ctime,info.dev,info.ino,info.nlink]
+  end
+  def self.archive_witness(path)
+    archive_info_witness(File.lstat(path))
+  end
+  def self.archive_cross_identity(witness)
+    # Windows pathname and open handle may use distinct ctime semantics.
+    witness[0,2]+witness[3,3]
+  end
+  def self.archive_digest(path,api,witness)
+    raise 'archive changed before SHA256' unless archive_witness(path)==witness
+    provider=0;hash=0
+    provbuf=[0].pack('V');hashbuf=[0].pack('V')
+    raise 'CryptAcquireContextA failed' if api[:acquire].call(provbuf,0,0,24,-268435392)==0
+    provider=provbuf.unpack('l')[0]
+    raise 'invalid provider handle' if provider==0
+    raise 'CryptCreateHash failed' if api[:create].call(provider,0x800c,0,0,hashbuf)==0
+    hash=hashbuf.unpack('l')[0]
+    raise 'invalid hash handle' if hash==0
+    File.open(path,'rb') do |f|
+      handle_witness=archive_info_witness(f.stat)
+      raise 'archive handle changed before SHA256' unless archive_cross_identity(handle_witness)==archive_cross_identity(witness)
+      remaining=witness[0]
+      while remaining>0
+        chunk=f.read([262144,remaining].min)
+        raise 'archive shortened during SHA256' unless chunk && chunk.bytesize>0
+        raise 'archive grew during SHA256' if chunk.bytesize>remaining
+        raise 'CryptHashData failed' if api[:data].call(hash,chunk,chunk.bytesize,0)==0
+        remaining-=chunk.bytesize
+      end
+      extra=f.read(1)
+      raise 'archive grew during SHA256' if extra && !extra.empty?
+      raise 'archive handle changed during SHA256' unless archive_info_witness(f.stat)==handle_witness
+    end
+    raise 'archive changed during SHA256' unless archive_witness(path)==witness
+    result="\0"*32;size=[32].pack('V')
+    raise 'CryptGetHashParam failed' if api[:result].call(hash,2,result,size,0)==0
+    raise 'wrong SHA256 result size' unless size.unpack('V')[0]==32
+    result.unpack('H*')[0]
+  ensure
+    api[:destroy].call(hash) if api && hash && hash!=0
+    api[:release].call(provider,0) if api && provider && provider!=0
+  end
+  def self.verified_checkpoint_binding(dir)
+    profile=ENV['BS2_COOP_BUILD_PROFILE']
+    profile='legacy_17' if !profile || profile.empty?
+    full=profile=='full_1_4'
+    raise 'unknown checkpoint build profile' unless full || profile=='legacy_17'
+    base=File.basename(dir)
+    root=File.dirname(File.dirname(ROOT))
+    patched=File.join(root,'Game.rgss3a');backup=File.join(root,'Game.rgss3a.original.bak')
+    reverse=ENV['BS2_REVERSE_JOIN_PRIVATE']=='1'
+    if full
+      session=reverse ? FULL_REVERSE_SESSION : FULL_SESSION
+      expected_dir=reverse ? 'checkpoints-full_1_4-reverse' : 'checkpoints-full_1_4'
+      raise 'full profile checkpoint directory mismatch' unless base==expected_dir
+      raise 'full profile metadata mismatch' unless defined?(BS2BuildProfile) && BS2BuildProfile.full? &&
+        ENV['BS2_COOP_BUILD_ARCHIVE_SHA']==FULL_PATCHED && ENV['BS2_COOP_BUILD_ORIGINAL_SHA']==FULL_ORIGINAL &&
+        ENV['BS2_COOP_SESSION_BUILD_ID']==session
+      binding=[profile,FULL_ORIGINAL,FULL_PATCHED,session]
+      expected=[FULL_PATCHED,FULL_ORIGINAL]
+    else
+      raise 'full profile directory in legacy runtime' if base.start_with?('checkpoints-full_1_4')
+      raise 'full profile in legacy runtime' if defined?(BS2BuildProfile) && BS2BuildProfile.full?
+      binding=nil
+      expected=[LEGACY_PATCHED,File.exist?(backup) ? LEGACY_ORIGINAL : nil]
+    end
+    witnesses=[archive_witness(patched),expected[1] ? archive_witness(backup) : nil]
+    key=[binding,witnesses,expected]
+    unless @archive_binding_witness==key
+      api=windows_functions
+      actual=[archive_digest(patched,api,witnesses[0]),expected[1] ? archive_digest(backup,api,witnesses[1]) : nil]
+      raise 'archive pair changed during verification' unless witnesses==[archive_witness(patched),expected[1] ? archive_witness(backup) : nil]
+      raise 'actual game archive profile mismatch' unless actual==expected
+      @archive_binding_witness=key
+    end
+    binding
+  end
+  def self.verify_full_metadata(dir,gen,binding)
+    digest=ENV['BS2_COOP_RESUME_META_SHA256']
+    raise 'missing full metadata proof' unless digest && digest=~/\A[0-9a-f]{64}\z/
+    path=File.join(dir,gen+'.tsv')
+    info=File.lstat(path)
+    raise 'unsafe full metadata file' unless info.file? && !info.symlink? && info.nlink==1
+    raw=File.open(path,'rb'){|f|f.read(128*1024+1)}
+    raise 'invalid full metadata size' unless raw && raw.bytesize<=128*1024 && raw.end_with?("\n")
+    raise 'full metadata digest mismatch' unless windows_sha256(raw,windows_functions)==digest
+    header=raw.split("\n",2)[0].split("\t")
+    raise 'full metadata profile mismatch' unless header.size==11 && header[0,6]==['BS2CHECKPOINT2',gen]+binding
+  end
   MAX_BYTES=16*1024*1024
   @written={}
   def self.log(*v)
@@ -73,6 +175,7 @@ module BS2CoopCheckpoint
     return nil if (ENV['BS2_REVERSE_JOIN_PRIVATE']=='1' || ENV['BS2_COOP_AUTOSAVE']=='1') && dir && !writer_idle?
     return nil unless dir && defined?(BS2Progress) && BS2Progress.safe_map? &&
       defined?(BS2CoopGuestSlot) && BS2CoopGuestSlot.guest_id
+    binding=verified_checkpoint_binding(dir)
     if defined?(BS2CoopEventInteraction)
       d=BS2CoopEventInteraction.state
       return nil if d && d[:intent]
@@ -103,8 +206,13 @@ module BS2CoopCheckpoint
     return nil unless values.all?{|k,v|BS2Progress.valid_value?(BS2Progress::RULES[k],v)}
     data={:magic=>MAGIC,:guest_id=>id,:guest_definition=>definition,
       :contents=>DataManager.make_save_contents,:world=>values,:guest_bag=>bag,:guest_character=>character}
+    if binding
+      data[:magic]=FULL_MAGIC
+      data[:build_binding]=binding
+    end
     tmp=path+'.tmp'
     File.open(tmp,'wb') do |f|
+      f.write(full_engine_header(binding)) if binding
       Marshal.dump(data,f)
       f.flush
       f.fsync if f.respond_to?(:fsync)
@@ -113,7 +221,8 @@ module BS2CoopCheckpoint
     File.rename(tmp,path)
     # Metadata is published last; the bridge commits only complete generations.
     File.open(meta+'.tmp','wb') do |f|
-      f.puts(['BS2CHECKPOINT1',gen,$game_map.map_id,$game_player.x,$game_player.y,id,state[:revision]].join("\t"))
+      header=binding ? ['BS2CHECKPOINT2',gen]+binding : ['BS2CHECKPOINT1',gen]
+      f.puts((header+[$game_map.map_id,$game_player.x,$game_player.y,id,state[:revision]]).join("\t"))
       values.keys.sort.each{|k|v=values[k];f.puts([v.is_a?(Integer) ? 'V' : 'F',k,v.is_a?(Integer) ? v : (v ? 1 : 0)].join("\t"))}
       if bag
         f.puts(['G',bag[:gold]].join("\t"))
@@ -209,12 +318,21 @@ module BS2CoopCheckpoint
     allowed=@written[gen] || (ENV['BS2_COOP_RESUME_GENERATION']==gen && File.exist?(File.join(dir,gen+'.json')))
     return false unless allowed
     return false if ENV['BS2_REVERSE_JOIN_PRIVATE']=='1' && !File.file?(File.join(dir,gen+'.json'))
+    binding=verified_checkpoint_binding(dir)
+    verify_full_metadata(dir,gen,binding) if binding
     path=File.join(dir,gen+'.rvdata2')
     bytes=pinned_resume_bytes(path,gen)
     return false unless bytes
+    if binding
+      header=full_engine_header(binding)
+      return false unless bytes[0,header.bytesize]==header
+      bytes=bytes[header.bytesize..-1]
+    end
+    return false unless bytes && bytes.bytesize>2 && bytes[0,2]=="\x04\x08"
     # Marshal only the same verified local checkpoint bytes, never network data.
     data=Marshal.load(bytes)
-    return false unless data.is_a?(Hash) && data[:magic]==MAGIC && data[:contents].is_a?(Hash)
+    return false unless data.is_a?(Hash) && data[:magic]==(binding ? FULL_MAGIC : MAGIC) && data[:contents].is_a?(Hash)
+    return false unless (binding ? data[:build_binding]==binding : !data.has_key?(:build_binding))
     id=data[:guest_id];definition=data[:guest_definition]
     return false unless id.is_a?(Integer) && id>0 && id<=999999 && definition && definition.id==id
     # Do not overwrite any original actor from the local database.
@@ -231,6 +349,7 @@ module BS2CoopCheckpoint
     pre_choice_reward=pre_bonfire-BS2Progress::CHOICE_REWARD_KEYS
     pre_reward=pre_choice_reward-BS2Progress::STAGED_REWARD_KEYS
     pre_map101=pre_reward-BS2Progress::MAP101_QUEST_KEYS
+    return false if binding && values.keys.sort!=current
     return false unless [current,pre_bonfire53,pre_bonfire37,pre_bonfire,pre_choice_reward,pre_reward,pre_map101,pre_map101-BS2Progress::STAGED_QUEST_KEYS,pickup_schema,legacy].include?(values.keys.sort)
     $data_actors[id]=definition
     DataManager.extract_save_contents(data[:contents])

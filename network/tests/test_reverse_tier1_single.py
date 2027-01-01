@@ -83,7 +83,7 @@ class ReverseTier1SingleTests(unittest.TestCase):
         for rel in ('guest/Mods/bs2_coop_reverse_owner/main.rb','host/Mods/bs2_coop_reverse_host_join/main.rb'):
             text=(root/rel).read_text(encoding='utf-8')
             roster=text.split('  def self.multi_enemy_roster(map,event,troop)\n',1)[1].split('  end',1)[0]
-            self.assertIn('return nil unless map==37 && event==8',roster)
+            self.assertIn('return nil unless map==37 && event==BS2BuildProfile.tier_event_id',roster)
             self.assertIn('65=>[40]',roster)
             helper=text.split('  def self.reviewed_tier1_single_troop?(db,troop)\n',1)[1].split('  end',1)[0]
             for want in ('return true unless troop==65','db.pages.length==1','page.span==0','c.turn_valid','c.turn_a==0','c.turn_b==0',

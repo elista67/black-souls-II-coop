@@ -1,9 +1,22 @@
 # encoding: UTF-8
 # Only reviewed original battle, pure dialogue, and simple story events.
+# Private full compatibility candidate; only the verified local launcher
+# sets these identity markers. Server and actual native rules also bind them.
+module BS2BuildProfile
+  PROFILE=ENV['BS2_COOP_BUILD_PROFILE'] || 'legacy_17'
+  raise 'unrecognized cooperative build profile' unless ['legacy_17','full_1_4'].include?(PROFILE)
+  if PROFILE=='full_1_4'
+    raise 'full cooperative profile identity unavailable' unless ENV['BS2_COOP_BUILD_ARCHIVE_SHA']=='eab89a58fa33853c4f14c72d89bb4608ed2b34905fc7f687ba8562ef236b29a9' &&
+      ENV['BS2_COOP_BUILD_ORIGINAL_SHA']=='ed833c944fa3868c17182b6f88ac95b3fe2702ff6aaa4ad4918b6b2946122f61'
+  end
+  def self.full?;PROFILE=='full_1_4';end
+  def self.tier_event_id;full? ? 37 : 8;end
+end
 module BS2CoopEventInteraction
   ROOT=File.expand_path(File.dirname(__FILE__))
   IPC=File.join(File.dirname(ROOT),'bs2_coop_probe')
   RULES={[29,24]=>[177],[37,8]=>[65,66,67,68,69,70],[37,31]=>[65,66,67,68,69,70],[37,32]=>[65,66,67,68,69,70],[37,33]=>[65,66,67,68,69,70],[37,34]=>[65,66,67,68,69,70],[37,35]=>[65,66,67,68,69,70],[37,36]=>[65,66,67,68,69,70],[37,38]=>[65,66,67,68,69,70],[37,39]=>[65,66,67,68,69,70],[37,40]=>[65,66,67,68,69,70],[37,42]=>[65,66,67,68,69,70],[37,43]=>[65,66,67,68,69,70],[37,44]=>[65,66,67,68,69,70],[37,45]=>[65,66,67,68,69,70],[37,46]=>[65,66,67,68,69,70],[37,48]=>[65,66,67,68,69,70],[37,49]=>[65,66,67,68,69,70],[37,50]=>[65,66,67,68,69,70],[37,51]=>[65,66,67,68,69,70],[37,52]=>[65,66,67,68,69,70],[47,7]=>[129],[51,13]=>[1],[51,14]=>[1],[51,15]=>[3],[51,16]=>[4],[53,15]=>[8],[53,16]=>[8],[53,17]=>[8],[53,19]=>[4],[53,20]=>[8],[53,21]=>[8]}
+  RULES[[37,BS2BuildProfile.tier_event_id]]=RULES.delete([37,8]) if BS2BuildProfile.full?
   DIALOGUES=[[1,9],[1,11],[1,12],[1,13],[1,14],[1,15],[1,30],[29,11],[29,23],[37,75],[47,20],[51,4],[51,5],[51,57],[51,70],[51,71],[51,72],[51,74],[51,75],[51,79],[51,95],[52,31],[52,32],[52,33],[52,34],[52,36],[52,48],[52,49],[53,2],[53,34],[53,41],[53,42],[53,43],[53,44],[53,46],[53,47],[53,48],[53,49],[53,50],[53,52],[53,53],[53,54],[53,55],[53,56],[54,5],[55,5],[101,17],[101,19],[101,20],[101,31]]
   # Map 53 first pages choose text by host switch 15; no writes or transfers.
   CONDITIONAL_DIALOGUES={[53,46]=>1,[53,47]=>1,[53,48]=>1,[53,49]=>1,[53,52]=>1,[53,53]=>3,[53,54]=>1,[53,56]=>1}
@@ -354,6 +367,105 @@ module BS2CoopEventInteraction
     log('SHARED_PICKUP_REWARD',map,id,code,item_id,count)
     true
   end
+  # Full 1.4 only: reviewed numeric shapes, not a blanket dialogue rule.
+  # Full 1.4 M51/e33 is a local native transfer, not a shared quest.
+  # The engine must perform its original move/fade/transfer/s29 operations.
+  FULL_LOCAL_M51_E33=[51,33].freeze
+  FULL_LOCAL_M51_E33_CODES=[250,205,505,505,505,505,505,505,205,505,250,221,205,505,505,201,121,222,0].freeze
+  def self.full_m51_e33_route?(list,index,target,skippable,rows)
+    args=list[index].parameters
+    return false unless args.length==2 && args[0]==target && args[1].is_a?(RPG::MoveRoute)
+    route=args[1]
+    return false unless route.repeat==false && route.skippable==skippable && route.wait==true &&
+      route.list.map{|cmd|[cmd.code,cmd.parameters]}==rows
+    rows[0...-1].each_with_index.all? do |row,i|
+      embedded=list[index+i+1].parameters
+      embedded.length==1 && embedded[0].is_a?(RPG::MoveCommand) && [embedded[0].code,embedded[0].parameters]==row
+    end
+  end
+  def self.full_m51_e33_page?(e)
+    return false unless BS2BuildProfile.full? && $game_map && $game_map.map_id==51 && e && e.id==33
+    source=e.instance_variable_get(:@event);page=e.instance_variable_get(:@page);list=e.instance_variable_get(:@list)
+    return false unless source && source.id==33 && [source.x,source.y]==[17,6] && [e.x,e.y]==[17,6] && source.pages.length==1 &&
+      page && page.equal?(source.pages[0]) && list && list.equal?(page.list) && e.instance_variable_get(:@trigger)==1 &&
+      !e.instance_variable_get(:@erased) && page.trigger==1 && page.priority_type==1 && page.move_type==0 && page.through==false
+    c=page.condition
+    return false unless c && ![c.switch1_valid,c.switch2_valid,c.variable_valid,c.self_switch_valid,c.item_valid,c.actor_valid].any?
+    return false unless list.map{|cmd|cmd.code}==FULL_LOCAL_M51_E33_CODES && list.all?{|cmd|cmd.indent==0}
+    sounds_ok=[0,10].all? do |i|
+      args=list[i].parameters
+      args.length==1 && args[0].is_a?(RPG::SE) && args[0].name.is_a?(String) && args[0].volume==80 && args[0].pitch==100
+    end
+    return false unless sounds_ok
+    return false unless full_m51_e33_route?(list,1,0,false,[[17,[]],[15,[3]],[18,[]],[15,[3]],[19,[]],[37,[]],[0,[]]]) &&
+      full_m51_e33_route?(list,8,-1,true,[[12,[]],[0,[]]]) &&
+      full_m51_e33_route?(list,12,0,false,[[16,[]],[38,[]],[0,[]]])
+    return list[15].parameters==[0,52,18,39,8,2] && list[16].parameters==[29,29,0] &&
+      [11,17,18].all?{|i|list[i].parameters.empty?}
+  rescue StandardError
+    false
+  end
+  def self.full_m51_e33_guard_start?(e)
+    # Guard only this exact full-origin tuple. The legacy profile is untouched.
+    guarded=BS2BuildProfile.full? && $game_map && e && [$game_map.map_id,e.id]==FULL_LOCAL_M51_E33
+    return false unless guarded
+    !full_m51_e33_page?(e)
+  rescue StandardError
+    !!guarded
+  end
+  FULL_DEFERRED_STORY=[[51,95],[101,5],[101,9]].freeze
+  FULL_PURE_DIALOGUES={[53,2]=>[5,29,19],[101,31]=>[17,24,nil]}.freeze
+  FULL_TRANSITION_CODES=[101,401,401,401,101,401,401,102,402,101,401,401,0,402,101,401,401,401,0,404,101,401,401,401,401,221,121,121,121,222,0].freeze
+  def self.full_page_shape?(page,priority,switch_id)
+    return false unless page && page.move_type==0 && page.priority_type==priority && page.trigger==0 && !page.through
+    c=page.condition
+    return false unless c && ![c.switch2_valid,c.variable_valid,c.self_switch_valid,c.item_valid,c.actor_valid].any?
+    switch_id ? c.switch1_valid && c.switch1_id==switch_id : !c.switch1_valid
+  end
+  def self.full_original_page?(e,id,xy,count,list,trigger,priority,switch_id)
+    source=e.instance_variable_get(:@event)
+    page=e.instance_variable_get(:@page)
+    return false unless source && source.id==id && e.id==id && [source.x,source.y]==xy && [e.x,e.y]==xy && source.pages.length==count
+    return false unless trigger==0 && page.equal?(source.pages[0]) && list.equal?(page.list) && list.equal?(e.instance_variable_get(:@list))
+    full_page_shape?(page,priority,switch_id)
+  end
+  def self.full_story_text_params?(cmd,shape)
+    args=cmd.parameters
+    case cmd.code
+    when 101
+      args.length==4 && args[0].is_a?(String) && args[1,3]==shape
+    when 401
+      args.length==1 && args[0].is_a?(String)
+    else
+      true
+    end
+  end
+  def self.full_pure_dialogue_page?(e,map,id,list,trigger)
+    row=FULL_PURE_DIALOGUES[[map,id]]
+    return false unless row && full_original_page?(e,id,row[0,2],1,list,trigger,0,row[2])
+    return false if row[2] && !$game_switches[row[2]]
+    list.map{|cmd|[cmd.code,cmd.indent]}==[[101,0],[401,0],[401,0],[0,0]] &&
+      list[-1].parameters==[] && list.all?{|cmd|full_story_text_params?(cmd,[0,1,1])}
+  rescue StandardError
+    false
+  end
+  def self.full_map101_transition_page?(e,map,id,list,trigger)
+    return false unless map==101 && id==15 && full_original_page?(e,id,[21,12],2,list,trigger,1,501)
+    spent=e.instance_variable_get(:@event).pages[1]
+    return false unless full_page_shape?(spent,0,502) && spent.list.length==1 &&
+      spent.list[0].code==0 && spent.list[0].indent==0 && spent.list[0].parameters==[]
+    return false unless $game_switches[501] && !$game_switches[502] && $game_variables[11]>=10
+    return false unless list.map{|cmd|cmd.code}==FULL_TRANSITION_CODES &&
+      list.map{|cmd|cmd.indent}==([0]*9+[1]*4+[0]+[1]*5+[0]*12)
+    choice=list[7].parameters
+    return false unless choice.length==2 && choice[0].is_a?(Array) && choice[0].length==2 && choice[0].all?{|v|v.is_a?(String)} && choice[1]==2
+    return false unless [8,13].each_with_index.all?{|i,branch|list[i].parameters.length==2 && list[i].parameters[0]==branch && list[i].parameters[1]==choice[0][branch]}
+    return false unless [12,18,19,25,29,30].all?{|i|list[i].parameters==[]}
+    return false unless [26,27,28].map{|i|list[i].parameters}==[[501,501,1],[502,502,0],[174,174,0]]
+    list.all?{|cmd|full_story_text_params?(cmd,[0,0,2])}
+  rescue StandardError
+    false
+  end
   def self.quest_page?(list,map,id,trigger)
     pages=QUEST_PAGES[[map,id]]
     return false unless pages && list
@@ -480,6 +592,7 @@ module BS2CoopEventInteraction
   # Map 101's two native choice branches converge on the same narrative
   # transition. Do not execute a modified page, choice structure or stale gate.
   def self.map101_transition_page?(e,map,id,list,trigger)
+    return full_map101_transition_page?(e,map,id,list,trigger) if BS2BuildProfile.full?
     return false unless map==101 && id==15 && quest_page?(list,map,id,trigger)
     c=e.instance_variable_get(:@page).condition
     return false unless c.switch1_valid && c.switch1_id==501 &&
@@ -554,6 +667,7 @@ module BS2CoopEventInteraction
     nil
   end
   def self.map51_reward_choice?(e,list,trigger,stage)
+    return false if BS2BuildProfile.full? # Full ChoiceEX/reward not yet native-qualified.
     return false unless [3,4].include?(stage) && map51_reward_stage(e)==stage &&
       trigger==0 && list.equal?(e.instance_variable_get(:@list))
     reward=stage==3
@@ -930,6 +1044,16 @@ module BS2CoopEventInteraction
     list=e.instance_variable_get(:@list)
     return nil unless list
     trigger=e.instance_variable_get(:@trigger)
+    if BS2BuildProfile.full?
+      return nil if [map,id]==FULL_LOCAL_M51_E33 # local engine only, never proxy
+      return nil if FULL_DEFERRED_STORY.include?([map,id])
+      if FULL_PURE_DIALOGUES.has_key?([map,id])
+        return full_pure_dialogue_page?(e,map,id,list,trigger) ? :dialogue : nil
+      end
+      if [map,id]==[101,15]
+        return full_map101_transition_page?(e,map,id,list,trigger) ? :quest : nil
+      end
+    end
     if [map,id]==BONFIRE53_EVENT
       return bonfire53_activation_page?(e,list,trigger) ? :quest : nil
     end
@@ -942,6 +1066,10 @@ module BS2CoopEventInteraction
     if [map,id]==STAGED_REWARD_EVENT
       stage=staged_reward_stage(e)
       return stage==4 ? :staged_reward : (stage.nil? ? nil : :quest)
+    end
+    # Full e8 is a different native NPC: never treat it as migrated combat.
+    if BS2BuildProfile.full? && map==37 && id==BS2BuildProfile.tier_event_id
+      return nil unless defined?(BS2CoopSolo) && [1,2].include?(BS2CoopSolo.reviewed_full_active_tier(e,id))
     end
     troops=RULES[[map,id]]
     if troops && trigger==2 && !$game_self_switches[[map,id,'D']] &&
@@ -1056,6 +1184,7 @@ module BS2CoopEventInteraction
         t=[$game_map.map_id,event_id,event.x,event.y]
       end
     end
+    return if BS2BuildProfile.full? && t && [t[0],t[1]]==FULL_LOCAL_M51_E33 # stale F6 target must not proxy
     return unless t && t[0]==$game_map.map_id && ALL_KEYS.include?([t[0],t[1]])
     return unless ($game_player.x-t[2]).abs+($game_player.y-t[3]).abs<=2
     # F6 has no Game_Event#start hook: independently fail closed for
@@ -1083,10 +1212,22 @@ module BS2CoopEventInteraction
     return false if [m,id]==BONFIRE_EVENT # dedicated start guard, local p1
     return false if [m,id]==BONFIRE53_EVENT
     return false if [m,id]==BONFIRE37_EVENT
+    if BS2BuildProfile.full? && [m,id]==[37,8]
+      reviewed=true
+      data=state
+      return false if data && data[:role]==1
+      log('GUEST_FULL_STORY_UNQUALIFIED',m,id)
+      return true
+    end
     return false unless ALL_KEYS.include?([m,id])
     reviewed=true if [m,id]==MAP51_REWARD_EVENT && map51_reward_native_p3?(event)
     data=state
     return false if data && data[:role]==1
+    if BS2BuildProfile.full? && FULL_DEFERRED_STORY.include?([m,id])
+      log('GUEST_FULL_STORY_UNQUALIFIED',m,id)
+      return true
+    end
+    reviewed=true if BS2BuildProfile.full? && (FULL_PURE_DIALOGUES.has_key?([m,id]) || [m,id]==[101,15])
     # Fail closed for this known mixed private/shared event, even if a
     # later check raises; an arbitrary private command must not run.
     reviewed=true if m==1 && id==6
@@ -1110,6 +1251,7 @@ module BS2CoopEventInteraction
       log('GUEST_QUEST_HOST_ONLY',m,id)
       return true
     end
+    return true if BS2BuildProfile.full? && FULL_PURE_DIALOGUES.has_key?([m,id]) && !remote && !local
     return false unless remote || local
     reviewed=true
     request(id)
@@ -1222,6 +1364,7 @@ if defined?(Game_Event) && Game_Event.method_defined?(:start)
   class Game_Event
     alias_method :bs2_event_interact_orig_start,:start
     def start(*args,&block)
+      return if BS2CoopEventInteraction.full_m51_e33_guard_start?(self)
       return if BS2CoopEventInteraction.host_blocks_pickup?(self)
       return if BS2CoopEventInteraction.bonfire_guard_start?(self)
       return if BS2CoopEventInteraction.map51_reward_guard_start?(self)

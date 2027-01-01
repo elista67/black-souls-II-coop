@@ -6,6 +6,7 @@ entered locally, not put on the command line. Each player owns a game copy.
 import argparse,asyncio,getpass,hashlib,ipaddress,os,subprocess,re
 from pathlib import Path
 from bridge import run_bridge,write_atomic
+from checkpoint_binding import clear_profile_checkpoint_environment
 from checkpoint_repo import CheckpointRepository,CheckpointError,CheckpointPathError,checkpoint_local_path
 from checkpoint_picker import verify_checkpoint_choice,manifest_fingerprint,CheckpointSelectionError
 from story_event_rules import ALL_EVENT_RULES
@@ -14,7 +15,8 @@ from process_guard import guard_game,guard_operation
 from protocol import MAX_FRAME
 from connection_errors import ConnectionFailure, bind_error_code
 from server import Session
-BUILD_TAG=b'BS2-coop-v0.53-alpha'
+from archive_profile import LEGACY_17,FULL_1_4,classify_archive_hashes,require_launch_profile,profile_session_build_id
+BUILD_TAG=b'BS2-coop-v0.55-alpha'
 REVERSE_BUILD_TAG=b':reverse-alpha-checkpoint-v1'
 # Explicit private experiment only; ordinary launch stays unchanged.
 REVERSE_ENV=('JOIN','ACTION','PARITY','ESCAPE','DEATH','PARTIAL','OWNER_ESCAPE',
@@ -23,8 +25,8 @@ def reverse_bridge_options(enabled):
     return dict(reverse_enabled=enabled,reverse_parity_enabled=enabled,
                 reverse_partial_death_enabled=enabled,reverse_owner_escape_enabled=enabled,
                 reverse_item1_enabled=enabled,reverse_owner_terminal_enabled=enabled)
-EXPECTED_ORIGINAL='7300a583afbf5227b634575de83abfb4c11d6e0105c6581755a4ea919c9d633b'
-EXPECTED_PATCHED='cd567d0adf19f2bc90f69ee322ab9ed4a6b6e96dd323b215e7e0fcd8432d2182'
+EXPECTED_ORIGINAL=LEGACY_17.pristine_sha256
+EXPECTED_PATCHED=LEGACY_17.patched_sha256
 PRIVATE_NETS=tuple(ipaddress.ip_network(v) for v in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','100.64.0.0/10','fc00::/7'))
 def trusted_address(value):
     addr=ipaddress.ip_address(value)
@@ -41,14 +43,21 @@ def session_build_id(reverse_alpha=False, patched_digest=None):
     if (type(reverse_alpha) is not bool or type(patched_digest) is not str or len(patched_digest)!=64 or
             any(c not in '0123456789abcdef' for c in patched_digest)):
         raise ValueError('invalid build fingerprint input')
+    if patched_digest==FULL_1_4.patched_sha256:require_launch_profile(FULL_1_4)
+    if patched_digest==LEGACY_17.patched_sha256:return profile_session_build_id(LEGACY_17,BUILD_TAG,reverse_alpha,REVERSE_BUILD_TAG)
     return hashlib.sha256(BUILD_TAG+(REVERSE_BUILD_TAG if reverse_alpha else b'')+b':'+patched_digest.encode('ascii')).hexdigest()
 
 def game_fingerprint(folder,reverse_alpha=False):
     folder=Path(folder)
     patched=folder/'Game.rgss3a'
-    if not patched.is_file() or digest_file(patched)!=EXPECTED_PATCHED:
+    if not patched.is_file():
         raise ValueError('unsupported patched game archive; use the tested build and loader order')
+    patched_digest=digest_file(patched)
     backup=folder/'Game.rgss3a.original.bak'
+    if patched_digest==FULL_1_4.patched_sha256:
+        require_launch_profile(classify_archive_hashes(patched_digest,digest_file(backup) if backup.exists() else None))
+    if patched_digest!=EXPECTED_PATCHED:
+        raise ValueError('unsupported patched game archive; use the tested build and loader order')
     if backup.exists() and digest_file(backup)!=EXPECTED_ORIGINAL:
         raise ValueError('original archive backup does not match supported build')
     return session_build_id(reverse_alpha)
@@ -88,6 +97,9 @@ def prepare(folder,work,role,reverse_alpha=False):
     appdata=profile/'AppData'/'Roaming';local=profile/'AppData'/'Local'
     for p in (temp,profile,appdata,local):p.mkdir(parents=True,exist_ok=True)
     env=os.environ.copy()
+    # Stock launch remains legacy-only: inherited profile markers are untrusted.
+    clear_profile_checkpoint_environment(env)
+    env['BS2_COOP_BUILD_PROFILE']=LEGACY_17.profile_id
     # These are role/selection specific, never implicit from a previous launch.
     for key in ("BS2_COOP_RESUME_GENERATION","BS2_COOP_RESUME_ENGINE_SHA256","BS2_COOP_RESUME_ENGINE_SIZE","BS2_COOP_CHECKPOINT_DIR","BS2_COOP_AUTO_JOIN","BS2_COOP_IDLE_REPORTING","BS2_COOP_AUTOSAVE"):
         env.pop(key,None)

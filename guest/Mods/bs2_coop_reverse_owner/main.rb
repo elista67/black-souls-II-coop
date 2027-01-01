@@ -26,7 +26,7 @@ module BS2CoopReverseOwner
 
   def self.multi_enemy_roster(map,event,troop)
     return [8] if map==53 && event==15 && troop==8
-    return nil unless map==37 && event==8
+    return nil unless map==37 && event==BS2BuildProfile.tier_event_id
     {65=>[40],66=>[40,40],67=>[40,40,40],68=>[41],69=>[41,41],70=>[41,41,41]}[troop]
   end
   # The singleton tier1 proof reuses the known native turn-0 page shape.

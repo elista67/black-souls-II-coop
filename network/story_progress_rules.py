@@ -1,4 +1,4 @@
-from expanded_progress_rules import EXPANDED_RULES
+from expanded_progress_rules import EXPANDED_RULES,LEGACY_BUILD_PROFILE,FULL_BUILD_PROFILE,validate_build_profile
 from pickup_rules import PICKUP_EVENTS
 LEGACY_STORY_RULES=dict(EXPANDED_RULES)
 LEGACY_STORY_RULES['s.107']='bool'
@@ -21,3 +21,10 @@ BONFIRE37_RULES={'ss.37.18.A':'bool','s.141':'bool'}
 PRE_BONFIRE53_STORY_RULES={**PRE_BONFIRE37_STORY_RULES,**BONFIRE37_RULES}
 BONFIRE53_RULES={'ss.53.13.A':'bool','s.129':'bool'}
 STORY_RULES={**PRE_BONFIRE53_STORY_RULES,**BONFIRE53_RULES}
+
+def story_rules(profile=LEGACY_BUILD_PROFILE):
+    rows=dict(STORY_RULES)
+    if validate_build_profile(profile)==FULL_BUILD_PROFILE:
+        assert 'ss.37.37.D' not in rows
+        rows['ss.37.37.D']=rows.pop('ss.37.8.D')
+    return rows

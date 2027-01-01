@@ -4,7 +4,7 @@
 
 **The mod is free.** Voluntary support and development updates: [Boosty elista](https://boosty.to/elista).
 
-**v0.53-alpha** · [Русский](#русский) · [English](#english)
+**v0.55-alpha (experimental source preview)** · [Русский](#русский) · [English](#english)
 
 **Новый формат обновлений Black Souls II Co-op**
 
@@ -17,6 +17,8 @@
 Starting with v0.55-alpha, public updates will be released every five version numbers: 0.55, 0.60, 0.65, and so on. Intermediate builds will be tested separately, so each release includes more verified fixes and new features.
 
 The mod remains free. Thank you for your support!
+
+> **v0.55-alpha — экспериментальная альфа-версия (предварительный исходный код).** Для прежней поддерживаемой сборки сохраняется обычная установка. Полная игра 1.4 распознаётся экспериментальным профилем, но штатный установщик и запуск пока её не поддерживают. В отдельных контролируемых нативных тестах удалось пройти выбор разных классов, получить исходные личные награды, подключить игроков и пройти по карте независимо с выключенным F8. Финальное завершение теста не прошло. В ручной сессии пользователь наблюдал двух игроков онлайн на карте 1, но тестовая оснастка завершилась ошибкой файла, поэтому это не полный тест. Полная сюжетная кампания, бои, обычный запуск и Steam не квалифицированы.
 
 ## Русский
 
@@ -66,12 +68,12 @@ Black Souls II Co-op — неофициальный мод, который по�
 
 ### Скачать
 
-- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.53-alpha.zip)
+- [Кооперативный мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.55-alpha.zip)
 - [Загрузчик модов 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### Как начать играть?
 
-1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.53-alpha.zip) и распакуй его.
+1. [Скачай мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.55-alpha.zip) и распакуй его.
 2. У каждого игрока должна быть своя копия игры. Сделай резервную копию и установи [загрузчик модов 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Запусти `Start-Coop.cmd`, выбери роль (хост или гость), укажи папку игры и установи мод.
 4. В том же запускаторе выбери «Запустить». Хост начинает игру, гость подключается по локальной сети или защищённой VPN. Для экспериментального боя гостя оба игрока включают соответствующий пункт в запускаторе. Хост при запуске выбирает новый сеанс или нужный кооп-сейв.
@@ -88,6 +90,9 @@ Black Souls II Co-op — неофициальный мод, который по�
 ---
 
 ## English
+
+> **v0.55-alpha — experimental alpha (source preview).** The standard installation remains available for the previously supported build. Full game 1.4 is recognized by an experimental profile, but its normal installer and launcher are not supported yet. Separately supervised native tests reached different original classes, personal original rewards, co-op join and independent movement with F8 off; the final test closure failed. In a separate manual session the user observed both players online on map 1, but the test harness ended with a file error, so this is not a complete test. The full campaign, battles, normal launch and Steam are not qualified.
+
 
 ### What is this mod?
 
@@ -136,12 +141,12 @@ Black Souls II Co-op is an unofficial mod that lets two players play Black Souls
 
 ### Downloads
 
-- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.53-alpha.zip)
+- [Co-op mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.55-alpha.zip)
 - [Mod loader 1.0.0 (BlackSoulsModLoader.exe)](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0)
 
 ### How to start
 
-1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.53-alpha.zip) and extract it.
+1. [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.55-alpha.zip) and extract it.
 2. Each player needs their own copy of the game. Back it up and install the [mod loader 1.0.0](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0).
 3. Double-click `Start-Coop.cmd`, select host or guest, choose your game folder and install.
 4. Choose Start in the same launcher. The host starts the game, then the guest joins via a local network or secure private VPN. To try guest-started battles, both players enable the corresponding experimental option. The host chooses a new session or an existing checkpoint.

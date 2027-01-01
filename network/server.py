@@ -23,6 +23,9 @@ from partner_hud import relay_report, MIN_SEND_INTERVAL
 from map_signals import MapSignals
 import time
 from checkpoint_idle import NativeIdle
+from expanded_progress_rules import LEGACY_BUILD_PROFILE,FULL_BUILD_PROFILE,FULL_ORIGINAL_SHA,FULL_PATCHED_CANDIDATE_SHA,validate_build_profile
+from story_event_rules import all_event_rules
+from story_progress_rules import story_rules
 
 # Established peers must send a complete frame within this monotonic deadline.
 # The production bridge sends regular pings even with no native game movement.
@@ -40,11 +43,28 @@ class Player:
     position_confirmed: bool = True
 
 class Session:
-    def __init__(self, password='', save_path=None, progress_rules=None, progress_path=None, event_rules=(), build_id=None, reverse_parity=False, reverse_partial_death=False, reverse_owner_escape=False,reverse_strict_skill=False,reverse_item1=False,reverse_owner_terminal=False,reverse_enabled=False,autosave_enabled=False,solo_checkpoint_enabled=False):
+    def __init__(self, password='', save_path=None, progress_rules=None, progress_path=None, event_rules=(), build_id=None, reverse_parity=False, reverse_partial_death=False, reverse_owner_escape=False,reverse_strict_skill=False,reverse_item1=False,reverse_owner_terminal=False,reverse_enabled=False,autosave_enabled=False,solo_checkpoint_enabled=False,build_profile=LEGACY_BUILD_PROFILE):
         reverse_flags=(reverse_enabled,reverse_parity,reverse_partial_death,reverse_owner_escape,
                        reverse_strict_skill,reverse_item1,reverse_owner_terminal)
         if any(type(v) is not bool for v in reverse_flags):raise ValueError('reverse flags must be booleans')
         if not reverse_enabled and any(reverse_flags[1:]):raise ValueError('private reverse lane must be explicitly enabled')
+        self.build_profile=validate_build_profile(build_profile)
+        # No client chooses this profile. A full-only server must bind the
+        # exact verified local archive/mode fingerprint; no nil/generic build.
+        from portable_session import BUILD_TAG,REVERSE_BUILD_TAG
+        from archive_profile import classify_archive_hashes,profile_session_build_id
+        full=classify_archive_hashes(FULL_PATCHED_CANDIDATE_SHA,FULL_ORIGINAL_SHA)
+        def full_fingerprint(reverse):
+            return profile_session_build_id(full,BUILD_TAG,reverse,REVERSE_BUILD_TAG)
+        event_rules=frozenset(event_rules)
+        full_build=full_fingerprint(reverse_enabled)
+        if self.build_profile==FULL_BUILD_PROFILE:
+            if build_id!=full_build or progress_rules!=story_rules(build_profile):
+                raise ValueError('full profile requires exact build and world rules')
+            if not set(event_rules) or not set(event_rules)<=all_event_rules(build_profile):
+                raise ValueError('full profile has unreviewed event rules')
+        elif build_id in (full_fingerprint(False),full_fingerprint(True)):
+            raise ValueError('full build fingerprint cannot select legacy rules')
         self.reverse_enabled=reverse_enabled
         if type(autosave_enabled) is not bool:raise ValueError("autosave must be boolean")
         self.autosave_enabled=autosave_enabled
@@ -65,8 +85,8 @@ class Session:
         self.guest_bag=GuestBag()
         self.guest_character=GuestCharacter()
         self.dialogue=Dialogue()
-        self.solo=SoloBattle()
-        self.reverse=ReverseBattle(parity_enabled=reverse_parity,partial_death_enabled=reverse_partial_death,owner_escape_enabled=reverse_owner_escape,strict_skill_enabled=reverse_strict_skill,item1_enabled=reverse_item1,owner_terminal_enabled=reverse_owner_terminal)
+        self.solo=SoloBattle(build_profile=self.build_profile)
+        self.reverse=ReverseBattle(parity_enabled=reverse_parity,partial_death_enabled=reverse_partial_death,owner_escape_enabled=reverse_owner_escape,strict_skill_enabled=reverse_strict_skill,item1_enabled=reverse_item1,owner_terminal_enabled=reverse_owner_terminal,build_profile=self.build_profile)
         self.battle = None
         self.observed_battle = BattleObservation()
         self.battle_input = BattleInputQueue()
@@ -106,7 +126,9 @@ class Session:
         async with self.lock:
             if not (self.autosave_ready() if self.autosave_enabled else (self.checkpoint_session_idle() or self.checkpoint_solo_ready())):
                 raise ValueError('checkpoint session not idle')
-            if repo.rules!=self.progress.rules:raise ValueError('checkpoint repository schema differs from session')
+            if repo.rules!=self.progress.rules or repo.build_profile!=self.build_profile:raise ValueError('checkpoint repository schema differs from session')
+            if self.build_profile==FULL_BUILD_PROFILE and (repo.build_binding is None or repo.build_binding.session_build_id!=self.build_id):
+                raise ValueError('checkpoint repository build fingerprint differs from session')
             # The local host stages the complete allowlisted snapshot. Live
             # progress includes only keys actually synchronized so far. The
             # repository requires the entire exact schema; every live key and

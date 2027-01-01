@@ -12,6 +12,7 @@ from guest_bag import validate_bag
 from guest_character import validate_character
 from gameplay import CommandError
 from protocol import integer,MAX_FRAME
+from expanded_progress_rules import LEGACY_BUILD_PROFILE,validate_build_profile,map37_tier_event_id
 
 # This narrow multi-enemy scope was inspected against the local native game data.
 # Multiple members may share an enemy database ID; index is the identity.
@@ -48,10 +49,14 @@ def validate_fidelity(value,character):
     return copy.deepcopy(value)
 
 class ReverseBattle:
-    def __init__(self,clock=monotonic,parity_enabled=False,partial_death_enabled=False,owner_escape_enabled=False,strict_skill_enabled=False,item1_enabled=False,owner_terminal_enabled=False):
+    def __init__(self,clock=monotonic,parity_enabled=False,partial_death_enabled=False,owner_escape_enabled=False,strict_skill_enabled=False,item1_enabled=False,owner_terminal_enabled=False,build_profile=LEGACY_BUILD_PROFILE):
         if (partial_death_enabled or owner_escape_enabled) and not parity_enabled:raise ValueError('reverse optional parity required')
         if item1_enabled and not strict_skill_enabled:raise ValueError('native item1 requires strict private skill gate')
         if owner_terminal_enabled and not owner_escape_enabled:raise ValueError('host-only terminal requires private owner escape')
+        self.build_profile=validate_build_profile(build_profile)
+        self.reviewed_troops={(m,map37_tier_event_id(self.build_profile) if (m,e)==(37,8) else e,t):ids
+                              for (m,e,t),ids in REVERSE_MULTI_ENEMY_TROOPS.items()}
+        self.reviewed_events=frozenset(((51,13,1),(51,14,1))) | frozenset(self.reviewed_troops)
         self.owner_terminal_enabled=owner_terminal_enabled
         self.strict_skill_enabled=strict_skill_enabled;self.item1_enabled=item1_enabled
         self.clock=clock;self.parity_enabled=parity_enabled;self.partial_death_enabled=partial_death_enabled;self.owner_escape_enabled=owner_escape_enabled
@@ -67,7 +72,7 @@ class ReverseBattle:
     def _eligible(self,session):
         if not session.reverse_enabled:return None
         r=session.solo.current()
-        if not r or r['phase']!='active' or r.get('kind')=='death' or (r['map_id'],r['event_id'],r['troop']) not in REVERSE_EVENTS:
+        if not r or r['phase']!='active' or r.get('kind')=='death' or (r['map_id'],r['event_id'],r['troop']) not in self.reviewed_events:
             return None
         origin=r.get('origin')
         if not isinstance(origin,list) or len(origin)!=3 or origin[0]!=r['map_id'] or not all(integer(v,0,99999) for v in origin[1:]):
@@ -76,7 +81,7 @@ class ReverseBattle:
     def _validate_encounter_stats(self,value):
         stats=validate_stats(value)
         if self.origin:
-            expected=REVERSE_MULTI_ENEMY_TROOPS.get((self.origin[0],self.event_id,self.troop))
+            expected=self.reviewed_troops.get((self.origin[0],self.event_id,self.troop))
             if expected is not None:
                 roster=[(row[0],row[1]) for row in stats['enemies']]
                 if roster!=[(ident,index) for index,ident in enumerate(expected)]:
@@ -220,7 +225,7 @@ class ReverseBattle:
                     self.phase=='owner_departed' and rows[0][1]!=0):
                 raise CommandError('reverse stats roster does not match permitted native actors')
         if event=='action' and msg.get('side')=='enemy':
-            expected=REVERSE_MULTI_ENEMY_TROOPS.get((self.origin[0],self.event_id,self.troop))
+            expected=self.reviewed_troops.get((self.origin[0],self.event_id,self.troop))
             if expected is not None and (not integer(msg.get('subject'),1,999999) or msg['subject'] not in expected):
                 raise CommandError('reverse action enemy not in reviewed native troop')
             if (self.origin[0],self.event_id,self.troop)==(53,15,8) and (self.observed.stats is None or not integer(msg.get('item'),1,999999) or msg['item'] not in (7,60)):
@@ -536,7 +541,7 @@ class ReverseBattle:
         old_stats=self.observed.stats or {};old_enemies=old_stats.get('enemies',[])
         # Keep legacy identity behavior for reviewed single-enemy troop1.
         # New same-ID groups must retain all indexed native members.
-        if self.origin and (self.origin[0],self.event_id,self.troop) in REVERSE_MULTI_ENEMY_TROOPS:
+        if self.origin and (self.origin[0],self.event_id,self.troop) in self.reviewed_troops:
             same_roster=[row[:2] for row in old_enemies]==[row[:2] for row in stats['enemies']]
         else:same_roster={row[0] for row in old_enemies}=={row[0] for row in stats['enemies']}
         if not same_roster:

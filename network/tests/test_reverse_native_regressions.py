@@ -7,7 +7,8 @@ from pathlib import Path
 import re
 import unittest
 
-from reverse_battle import REVERSE_EVENTS
+from reverse_battle import REVERSE_EVENTS, ReverseBattle
+from expanded_progress_rules import LEGACY_BUILD_PROFILE,FULL_BUILD_PROFILE
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -49,13 +50,30 @@ class ReverseNativeRegressionContracts(unittest.TestCase):
         # The source shapes intentionally pin the native allowlist, including
         # exact map/event conjunction and the exact reviewed enemy rosters.
         # Any expansion must be reviewed on both native peers and server.
-        self.assertEqual(REVERSE_EVENTS, {(51, 13, 1), (51, 14, 1), (37, 8, 65), (37, 8, 66), (37, 8, 67), (37, 8, 68), (37, 8, 69), (37, 8, 70), (53, 15, 8)})
-        for text in (self.owner, self.join):
+        shared={(51,13,1),(51,14,1),(53,15,8)}
+        legacy=shared|{(37,8,troop) for troop in range(65,71)}
+        full=shared|{(37,37,troop) for troop in range(65,71)}
+        self.assertEqual(REVERSE_EVENTS,legacy)
+        old_lane=ReverseBattle(build_profile=LEGACY_BUILD_PROFILE)
+        full_lane=ReverseBattle(build_profile=FULL_BUILD_PROFILE)
+        self.assertEqual(old_lane.reviewed_events,legacy)
+        self.assertEqual(full_lane.reviewed_events,full)
+        for troop in range(65,71):
+            self.assertNotIn((37,37,troop),old_lane.reviewed_events)
+            self.assertNotIn((37,8,troop),full_lane.reviewed_events)
+        for role in ('host','guest'):
+            profile=source(role,'bs2_coop_event_interaction').split('module BS2BuildProfile',1)[1].split('module BS2CoopEventInteraction',1)[0]
+            self.assertIn("PROFILE=ENV['BS2_COOP_BUILD_PROFILE'] || 'legacy_17'",profile)
+            self.assertIn("unless ['legacy_17','full_1_4'].include?(PROFILE)",profile)
+            self.assertIn("def self.full?;PROFILE=='full_1_4';end",profile)
+            self.assertIn("def self.tier_event_id;full? ? 37 : 8;end",profile)
+            self.assertEqual(profile.count('def self.tier_event_id;'),1)
+        for text in (self.owner,self.join):
             with self.subTest(role='guest' if text is self.owner else 'host'):
                 roster = method(text, 'self.multi_enemy_roster')
                 self.assertEqual(roster.split(), [
                     'return', '[8]', 'if', 'map==53', '&&', 'event==15', '&&', 'troop==8',
-                    'return', 'nil', 'unless', 'map==37', '&&', 'event==8',
+                    'return', 'nil', 'unless', 'map==37', '&&', 'event==BS2BuildProfile.tier_event_id',
                     '{65=>[40],66=>[40,40],67=>[40,40,40],68=>[41],69=>[41,41],70=>[41,41,41]}[troop]',
                 ])
                 reviewed = method(text, 'self.reviewed_encounter?').strip()

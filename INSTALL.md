@@ -1,12 +1,16 @@
 # Как установить и играть / How to install and play
 
+> **v0.55-alpha — экспериментальная альфа-версия (предварительный исходный код).** Для прежней поддерживаемой сборки сохраняется обычная установка. Полная игра 1.4 распознаётся экспериментальным профилем, но штатный установщик и запуск пока её не поддерживают. В отдельных контролируемых нативных тестах удалось пройти выбор разных классов, получить исходные личные награды, подключить игроков и пройти по карте независимо с выключенным F8. Финальное завершение теста не прошло. В ручной сессии пользователь наблюдал двух игроков онлайн на карте 1, но тестовая оснастка завершилась ошибкой файла, поэтому это не полный тест. Полная сюжетная кампания, бои, обычный запуск и Steam не квалифицированы.
+
+> **v0.55-alpha — experimental alpha (source preview).** The standard installation remains available for the previously supported build. Full game 1.4 is recognized by an experimental profile, but its normal installer and launcher are not supported yet. Separately supervised native tests reached different original classes, personal original rewards, co-op join and independent movement with F8 off; the final test closure failed. In a separate manual session the user observed both players online on map 1, but the test harness ended with a file error, so this is not a complete test. The full campaign, battles, normal launch and Steam are not qualified.
+
 [Русский](#русский) · [English](#english) · [На главную / Home](README.md)
 
 ## Русский
 
 ### 1. Подготовь игру
 
-- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.53-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
+- Скачай [мод](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.55-alpha.zip) и распакуй его, например в `D:\BS2-Coop`.
 - Сделай отдельную копию своей игры, чтобы оригинал и сохранения остались нетронутыми.
 - Установи [загрузчик модов Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 в эту копию игры.
 - Если на компьютере нет Python, установи его. Для тестов использовался Python 3.14.
@@ -132,7 +136,7 @@ python network/background_diagnostics.py --game "D:\Games\BS2-host" --seconds 2
 
 ### 1. Prepare the game
 
-- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.53-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
+- [Download the mod](https://github.com/elista67/black-souls-II-coop/archive/refs/tags/v0.55-alpha.zip) and extract it, for example to `D:\BS2-Coop`.
 - Make a separate copy of your own game to protect the original and your saves.
 - Install [Black Souls II Mod Loader](https://github.com/dazashu/Black-Souls-II-Mod-Loader/releases/tag/1.0.0) v1.0.0 in that game copy.
 - If you do not have Python installed, install it. Python 3.14 was used for testing.

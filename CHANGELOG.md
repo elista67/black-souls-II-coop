@@ -4,6 +4,12 @@
 
 ## Русский
 
+### v0.55-alpha (экспериментальная альфа-версия)
+- Добавлен экспериментальный исходный профиль полной игры 1.4. Обычная установка и запуск 1.4 пока намеренно заблокированы; прежняя поддерживаемая сборка остаётся доступной.
+- В отдельном нативном тесте прошли выбор разных классов, личные исходные награды, подключение и независимое движение с F8 выключенным; финальное закрытие теста завершилось ошибкой. В ручной сессии пользователь наблюдал двух игроков онлайн на карте 1; оснастка завершилась ошибкой файла, полного теста нет.
+- Уточнён допуск исходного локального перехода M51/e33 для экспериментального профиля; нативная проверка не выполнена.
+- Дополнительное исправление отказа очереди гостевого ввода остаётся в частном тестировании и не входит в эту версию. Полная кампания, бои, обычный запуск 1.4 и Steam не квалифицированы.
+
 ### v0.53-alpha
 - v0.53: третий проверенный костёр (карта 53, событие 13) открывается для обоих игроков. Гость рядом может запросить активацию; отдых у каждого остаётся отдельным, в оригинальном меню. Отдых напарника не меняет личные HP, предметы и точку возрождения. В двух игровых клиентах на одном ПК проверены совместная активация, отдельный отдых, новое F5-сохранение из 95 ключей и загрузка прежнего 93-ключевого кооп-сейва. Полная игра 1.4 пока не поддерживается.
 
@@ -174,6 +180,12 @@
 ---
 
 ## English
+
+### v0.55-alpha (experimental alpha)
+- Experimental full game 1.4 source profile added. Normal 1.4 installation and launch remain intentionally blocked; the previously supported build remains available.
+- Separately supervised native tests reached distinct original classes, personal original rewards, co-op join and independent movement with F8 off; final test closure failed. In a separate manual session the user observed two players online on map 1; the harness ended with a file error, not a complete proof.
+- Exact native-only local transition M51/e33 admission added to the experimental profile; native execution is not yet verified.
+- Additional fail-closed guest input work remains in private testing and is excluded here. Full campaign, battles, normal 1.4 launch and Steam are not qualified.
 
 ### v0.53-alpha
 - v0.53 adds shared activation of the third reviewed bonfire (map 53, event 13). A nearby guest may request activation, and each player rests separately through the original menu. A partner’s rest does not change the other player’s HP, inventory or respawn location. Two real game clients on one PC verified shared activation, separate rest, a new 95-key F5 checkpoint and loading the reviewed 93-key checkpoint. Full game v1.4 is not yet supported.

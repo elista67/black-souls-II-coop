@@ -10,7 +10,9 @@ from protocol import integer
 from world_progress_store import ProgressStore,MAX_PATCH
 from guest_bag import validate_bag
 from guest_character import validate_character
-from story_progress_rules import STORY_RULES,LEGACY_STORY_RULES,PICKUP_STORY_RULES,PRE_NPC_STORY_RULES,PRE_MAP101_STORY_RULES,PRE_STAGED_REWARD_STORY_RULES,PRE_CHOICE_REWARD_STORY_RULES,PRE_BONFIRE_STORY_RULES,PRE_BONFIRE37_STORY_RULES,PRE_BONFIRE53_STORY_RULES
+from story_progress_rules import STORY_RULES,LEGACY_STORY_RULES,PICKUP_STORY_RULES,PRE_NPC_STORY_RULES,PRE_MAP101_STORY_RULES,PRE_STAGED_REWARD_STORY_RULES,PRE_CHOICE_REWARD_STORY_RULES,PRE_BONFIRE_STORY_RULES,PRE_BONFIRE37_STORY_RULES,PRE_BONFIRE53_STORY_RULES,story_rules
+from expanded_progress_rules import LEGACY_BUILD_PROFILE,FULL_BUILD_PROFILE,validate_build_profile
+from checkpoint_binding import require_full_binding,full_checkpoint_basename,FULL_CHECKPOINT_SCHEMA,FULL_ENGINE_MARKER,FULL_NATIVE_META
 GEN=re.compile(r'coop-[0-9]{14}-[0-9]{8}\Z')
 MAX_ENGINE=16*1024*1024
 MAX_META=128*1024
@@ -44,10 +46,25 @@ def checkpoint_local_path(value):
     for component in (*reversed(raw.parents),raw):reject_reparse(component)
     return raw.resolve()
 
+def checkpoint_directory(work,build_profile=LEGACY_BUILD_PROFILE,build_binding=None):
+    profile=validate_build_profile(build_profile)
+    if profile==FULL_BUILD_PROFILE:return Path(work)/full_checkpoint_basename(build_binding)
+    if build_binding is not None:raise CheckpointVersionError("legacy checkpoint cannot use full binding")
+    return Path(work)/"checkpoints"
+
 class CheckpointRepository:
-    def __init__(self,root,rules,*,create=True):
+    def __init__(self,root,rules,*,create=True,build_profile=LEGACY_BUILD_PROFILE,build_binding=None):
         self.root=checkpoint_local_path(root)
         self.rules=ProgressStore(rules).rules
+        self.build_profile=validate_build_profile(build_profile);self.build_binding=build_binding
+        self.full=self.build_profile==FULL_BUILD_PROFILE
+        if self.full:
+            try:require_full_binding(self.build_profile,build_binding)
+            except ValueError as exc:raise CheckpointVersionError("verified full checkpoint profile binding required") from exc
+            if self.root.name!=full_checkpoint_basename(build_binding) or self.rules!=story_rules(self.build_profile):
+                raise CheckpointVersionError("full checkpoint directory or rules mismatch")
+        elif self.root.name in ("checkpoints-full_1_4","checkpoints-full_1_4-reverse") or build_binding is not None or "ss.37.37.D" in self.rules:
+            raise CheckpointVersionError("full checkpoint cannot use legacy repository")
         self.read_only=not create
         if self.root.exists() and not self.root.is_dir():raise CheckpointPathError('checkpoint repository is not a directory')
         if create:self.root.mkdir(parents=True,exist_ok=True)
@@ -66,8 +83,15 @@ class CheckpointRepository:
             if len(raw)>MAX_META or not raw.endswith(b'\n'):raise CheckpointError('bad metadata size')
             h,*rows=raw.decode('ascii').splitlines()
             fields=h.split('\t')
-            if len(fields)!=7 or fields[:2]!=['BS2CHECKPOINT1',gen]:raise CheckpointError('bad metadata header')
-            m,x,y,guest,revision=map(int,fields[2:])
+            if self.full:
+                expected=[FULL_NATIVE_META,gen,*self.build_binding.header_fields]
+                if len(fields)!=11 or fields[:6]!=expected:raise CheckpointVersionError('full checkpoint metadata profile mismatch')
+                position_fields=fields[6:]
+            else:
+                if fields and fields[0]==FULL_NATIVE_META:raise CheckpointVersionError('full checkpoint cannot load on legacy')
+                if len(fields)!=7 or fields[:2]!=['BS2CHECKPOINT1',gen]:raise CheckpointError('bad metadata header')
+                position_fields=fields[2:]
+            m,x,y,guest,revision=map(int,position_fields)
             if not integer(m,1,999999) or not all(integer(v,0,99999) for v in (x,y)) or not integer(guest,1,999999) or not integer(revision,-1,2**53-1):
                 raise CheckpointError('bad checkpoint position or guest')
             values={};bag_gold=None;bag_entries=[];char_values=None;char_equips=[]
@@ -91,9 +115,10 @@ class CheckpointRepository:
                 elif kind=='V' and self.rules[k]=='int' and integer(int(v),-1000000000,1000000000):values[k]=int(v)
                 else:raise CheckpointError('bad world value')
             if set(values)!=set(self.rules):
-                if not (allow_legacy and self.rules==STORY_RULES and set(values) in (set(LEGACY_STORY_RULES),set(PICKUP_STORY_RULES),set(PRE_NPC_STORY_RULES),set(PRE_MAP101_STORY_RULES),set(PRE_STAGED_REWARD_STORY_RULES),set(PRE_CHOICE_REWARD_STORY_RULES),set(PRE_BONFIRE_STORY_RULES),set(PRE_BONFIRE37_STORY_RULES),set(PRE_BONFIRE53_STORY_RULES))):
+                if not (not self.full and allow_legacy and self.rules==STORY_RULES and set(values) in (set(LEGACY_STORY_RULES),set(PICKUP_STORY_RULES),set(PRE_NPC_STORY_RULES),set(PRE_MAP101_STORY_RULES),set(PRE_STAGED_REWARD_STORY_RULES),set(PRE_CHOICE_REWARD_STORY_RULES),set(PRE_BONFIRE_STORY_RULES),set(PRE_BONFIRE37_STORY_RULES),set(PRE_BONFIRE53_STORY_RULES))):
                     raise CheckpointError('incomplete world snapshot')
             result={'map_id':m,'x':x,'y':y,'guest_actor':guest,'world_revision':revision,'world':values}
+            if self.full:result.update(self.build_binding.manifest_fields,metadata_sha256=hashlib.sha256(raw).hexdigest())
             if bag_gold is not None:result['guest_bag']=validate_bag({'gold':bag_gold,'entries':bag_entries})
             elif bag_entries:raise CheckpointError('guest inventory missing gold')
             if char_values is not None:result['guest_character']=validate_character(dict(char_values,equips=char_equips))
@@ -106,6 +131,16 @@ class CheckpointRepository:
         p=self.path(gen,'.rvdata2');h=hashlib.sha256();n=0
         try:
             with p.open('rb') as f:
+                # Verify the profile before accepting opaque engine bytes; no
+                # parsing of Marshal or data chosen only by filename/JSON.
+                if self.full:
+                    header=self.build_binding.engine_header
+                    prefix=f.read(len(header)+2)
+                    if prefix!=header+b'\x04\x08':raise CheckpointVersionError('full checkpoint engine envelope mismatch')
+                    if f.read(1)==b'':raise CheckpointError('empty full checkpoint payload')
+                elif f.read(len(FULL_ENGINE_MARKER))==FULL_ENGINE_MARKER:
+                    raise CheckpointVersionError('full checkpoint engine cannot load on legacy')
+                f.seek(0)
                 while chunk:=f.read(65536):
                     n+=len(chunk)
                     if n>MAX_ENGINE:raise CheckpointError('engine file too large')
@@ -116,7 +151,7 @@ class CheckpointRepository:
     def commit(self,gen):
         if self.read_only:raise CheckpointError('read-only checkpoint repository')
         meta=self.read_meta(gen);digest,size=self.digest(gen)
-        value={'schema':1,'generation':gen,'engine_sha256':digest,'engine_size':size,**meta}
+        value={'schema':FULL_CHECKPOINT_SCHEMA if self.full else 1,'generation':gen,'engine_sha256':digest,'engine_size':size,**meta}
         final=self.path(gen,'.json')
         if final.exists():
             if self.load(gen)==value:return value
@@ -135,12 +170,23 @@ class CheckpointRepository:
         try:
             with self.path(gen,'.json').open('rb') as f:raw=f.read(MAX_META+1)
             if len(raw)>MAX_META:raise CheckpointError('manifest too large')
-            value=json.loads(raw)
-            if isinstance(value,dict) and type(value.get('schema')) is int and value['schema']!=1:
-                raise CheckpointVersionError('unsupported checkpoint version')
-            meta=self.read_meta(gen,allow_legacy=True);digest,size=self.digest(gen)
-            expected={'schema':1,'generation':gen,'engine_sha256':digest,'engine_size':size,**meta}
-            if type(value.get('schema')) is not int or value!=expected:raise CheckpointError('checkpoint integrity mismatch')
+            def unique_object(pairs):
+                out={}
+                for key,val in pairs:
+                    if key in out:raise CheckpointError('duplicate manifest key')
+                    out[key]=val
+                return out
+            value=json.loads(raw,object_pairs_hook=unique_object)
+            schema=FULL_CHECKPOINT_SCHEMA if self.full else 1
+            if not isinstance(value,dict) or type(value.get('schema')) is not int:
+                raise CheckpointError('invalid manifest schema type')
+            if value['schema']!=schema:
+                raise CheckpointVersionError('unsupported checkpoint version/profile')
+            if self.full and any(value.get(k)!=v for k,v in self.build_binding.manifest_fields.items()):
+                raise CheckpointVersionError('full checkpoint manifest profile mismatch')
+            meta=self.read_meta(gen,allow_legacy=not self.full);digest,size=self.digest(gen)
+            expected={'schema':schema,'generation':gen,'engine_sha256':digest,'engine_size':size,**meta}
+            if value!=expected:raise CheckpointError('checkpoint integrity mismatch')
             return expected
         except (OSError,UnicodeError,ValueError,TypeError,AttributeError) as e:
             if isinstance(e,CheckpointError):raise

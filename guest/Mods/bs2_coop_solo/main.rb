@@ -4,6 +4,7 @@ module BS2CoopSolo
   ROOT=File.expand_path(File.dirname(__FILE__))
   IPC=File.join(File.dirname(ROOT),'bs2_coop_probe')
   EVENTS={[29,24]=>[177],[37,8]=>[65,66,67,68,69,70],[37,31]=>[65,66,67,68,69,70],[37,32]=>[65,66,67,68,69,70],[37,33]=>[65,66,67,68,69,70],[37,34]=>[65,66,67,68,69,70],[37,35]=>[65,66,67,68,69,70],[37,36]=>[65,66,67,68,69,70],[37,38]=>[65,66,67,68,69,70],[37,39]=>[65,66,67,68,69,70],[37,40]=>[65,66,67,68,69,70],[37,42]=>[65,66,67,68,69,70],[37,43]=>[65,66,67,68,69,70],[37,44]=>[65,66,67,68,69,70],[37,45]=>[65,66,67,68,69,70],[37,46]=>[65,66,67,68,69,70],[37,48]=>[65,66,67,68,69,70],[37,49]=>[65,66,67,68,69,70],[37,50]=>[65,66,67,68,69,70],[37,51]=>[65,66,67,68,69,70],[37,52]=>[65,66,67,68,69,70],[47,7]=>[129],[51,13]=>[1],[51,14]=>[1],[51,15]=>[3],[51,16]=>[4],[53,15]=>[8],[53,16]=>[8],[53,17]=>[8],[53,19]=>[4],[53,20]=>[8],[53,21]=>[8]}
+  EVENTS[[37,BS2BuildProfile.tier_event_id]]=EVENTS.delete([37,8]) if BS2BuildProfile.full?
   @local=nil;@counter=0;@host_response=nil;@host_applied=nil;@running=false
   def self.log(*v);File.open(File.join(ROOT,'solo.log'),'ab'){|f|f.puts(v.join(' '))};rescue StandardError;nil;end
   def self.state
@@ -69,10 +70,50 @@ module BS2CoopSolo
     end
     tier
   end
+  def self.reviewed_full_origin?(source,id)
+    return false unless BS2BuildProfile.full? && id==37 && source && source.id==37 && [source.x,source.y]==[1,9] && source.pages.length==4
+    pages=source.pages
+    return false unless random_page_tier(pages[0])==1 && random_page_tier(pages[1])==2 &&
+      pages[0,2].all?{|page|page.priority_type==1 && page.move_type==3 && !page.through}
+    pages[0,2].each_with_index do |page,i|
+      prefix=i==0 ? 2 : 1
+      indents=[0]*prefix+[0,1,1,2,2,1,2,2,1,2,2,1,1,0]*3+[0]
+      return false unless page.list.map{|cmd|cmd.indent}==indents &&
+        page.list.select{|cmd|[0,601,602,603,604,412].include?(cmd.code)}.all?{|cmd|cmd.parameters.empty?}
+    end
+    [2,3].each do |i|
+      page=pages[i];c=page.condition;ch=(i==2 ? 'B' : 'D')
+      return false unless page.trigger==4 && page.priority_type==1 && page.move_type==0 && page.through && c.self_switch_valid && c.self_switch_ch==ch &&
+        ![c.switch1_valid,c.switch2_valid,c.variable_valid,c.item_valid,c.actor_valid].any? &&
+        page.list.map{|cmd|[cmd.code,cmd.indent]}==[205,505,505,505,123,0].map{|code|[code,0]} &&
+        page.list[0].parameters.length==2 && page.list[0].parameters[0]==0 && page.list[4].parameters==[ch,1] && page.list[5].parameters.empty?
+      route=page.list[0].parameters[1]
+      rows=i==2 ? [[42,[128]],[15,[240]],[42,[255]],[0,[]]] : [[42,[0]],[15,[600]],[42,[255]],[0,[]]]
+      return false unless !route.repeat && !route.skippable && route.wait &&
+        route.list.map{|cmd|[cmd.code,cmd.parameters]}==rows &&
+        page.list[1,3].map{|cmd|cmd.parameters.length==1 ? [cmd.parameters[0].code,cmd.parameters[0].parameters] : nil}==rows[0,3]
+    end
+    true
+  rescue StandardError
+    false
+  end
+  def self.reviewed_full_active_tier(event,id)
+    source=event.instance_variable_get(:@event);page=event.instance_variable_get(:@page)
+    return nil unless reviewed_full_origin?(source,id)
+    tier=random_page_tier(page)
+    return nil unless tier && page.equal?(source.pages[tier-1]) && event.instance_variable_get(:@list).equal?(page.list)
+    tier
+  rescue StandardError
+    nil
+  end
   def self.page_troops(event,map,id)
     allowed=EVENTS[[map,id]];return [] unless event && allowed
     if map==37
-      tier=random_page_tier(event.instance_variable_get(:@page))
+      tier=if BS2BuildProfile.full? && id==BS2BuildProfile.tier_event_id
+        reviewed_full_active_tier(event,id)
+      else
+        random_page_tier(event.instance_variable_get(:@page))
+      end
       return [] unless tier
       return tier==1 ? allowed[0,3] : allowed[3,3]
     end
@@ -82,6 +123,7 @@ module BS2CoopSolo
     allowed=EVENTS[[map,id]];return false unless allowed && allowed.include?(troop) && !$game_self_switches[[map,id,'D']] && !$game_self_switches[[map,id,'B']]
     event=load_data(sprintf('Data/Map%03d.rvdata2',map)).events[id];return false unless event
     if map==37
+      return false if BS2BuildProfile.full? && id==BS2BuildProfile.tier_event_id && !reviewed_full_origin?(event,id)
       return false unless event.pages.length==4 && random_page_tier(event.pages[0])==1 && random_page_tier(event.pages[1])==2
       tier=host_tier;return false if tier==0
       return (tier==1 ? allowed[0,3] : allowed[3,3]).include?(troop)
